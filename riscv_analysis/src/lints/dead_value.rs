@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use crate::{
     cfg::Cfg,
-    parser::{HasRegisterSets, InstructionProperties, RVRegister},
+    parser::{HasRegisterSets, InstructionProperties, RVRegister, RegisterProperties},
     passes::{
         DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintError,
         LintPass,
@@ -80,6 +80,11 @@ impl LintPass for DeadValuePass {
             // used.
             else {
                 for def in node.writes_to() {
+                    // A write to x0 is discarded, so it never holds a value
+                    // that could go unused. Liveness never tracks x0 either.
+                    if def.get().is_const_zero() {
+                        continue;
+                    }
                     if !node.live_out().contains(def.get()) && !node.can_skip_save_checks() {
                         errors.push(LintError::DeadAssignment(def.clone()));
                     }

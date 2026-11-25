@@ -1,0 +1,58 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/zero-register-writes.s",
+      "title": "Saving to zero register",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 1,
+          "raw": 188
+        },
+        "end": {
+          "line": 8,
+          "column": 4,
+          "raw": 191
+        }
+      }
+    },
+    {
+      "file": "sample/zero-register-writes.s",
+      "title": "Saving to zero register",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 6,
+          "raw": 198
+        },
+        "end": {
+          "line": 9,
+          "column": 10,
+          "raw": 202
+        }
+      }
+    },
+    {
+      "file": "sample/zero-register-writes.s",
+      "title": "Saving to zero register",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 5,
+          "raw": 215
+        },
+        "end": {
+          "line": 10,
+          "column": 7,
+          "raw": 217
+        }
+      }
+    }
+  ]
+}
