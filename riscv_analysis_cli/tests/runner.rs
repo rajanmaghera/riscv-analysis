@@ -491,3 +491,31 @@ fn fixed_frame_size_sample_has_no_callee_saved_errors() {
     let out = PathBuf::from("./sample/fix-frame-size.fixed.json");
     run_test(asm, out);
 }
+
+#[test]
+fn fix_goes_after_labels_on_the_same_line() {
+    let asm = PathBuf::from("./sample/fix-label-same-line.s");
+    let fixed = PathBuf::from("./sample/fix-label-same-line.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_label_same_line_sample_restores_on_every_path() {
+    let asm = PathBuf::from("./sample/fix-label-same-line.fixed.s");
+    let out = PathBuf::from("./sample/fix-label-same-line.fixed.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn fix_moves_jumps_to_the_entry_after_the_saves() {
+    let asm = PathBuf::from("./sample/fix-entry-loop.s");
+    let fixed = PathBuf::from("./sample/fix-entry-loop.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_entry_loop_sample_restores_callee_saved_registers() {
+    let asm = PathBuf::from("./sample/fix-entry-loop.fixed.s");
+    let out = PathBuf::from("./sample/fix-entry-loop.fixed.json");
+    run_test(asm, out);
+}

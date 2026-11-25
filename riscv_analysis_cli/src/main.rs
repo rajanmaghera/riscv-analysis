@@ -300,7 +300,7 @@ fn run_fix(fix: Fix) -> i32 {
             continue;
         }
         found.extend(names);
-        let edits = fix_stack(&func);
+        let edits = fix_stack(&cfg, func);
         if edits.iter().any(|edit| edit.file() != base) {
             eprintln!(
                 "rva fix: not fixing {}: it is not in {}",

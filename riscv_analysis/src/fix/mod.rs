@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use crate::{
-    cfg::{Cfg, Function},
-    parser::{Position, Range},
+    cfg::{Cfg, CfgNode, Function},
+    parser::{InstructionProperties, Position, Range},
     passes::DiagnosticLocation,
 };
 use itertools::Itertools;
@@ -21,6 +21,10 @@ pub enum Manipulation {
     ///
     /// (file, position, text, lines)
     Insert(uuid::Uuid, Position, String, usize),
+    /// Replace the text in a given range
+    ///
+    /// (file, range, text)
+    Replace(uuid::Uuid, Range, String),
 }
 
 impl Manipulation {
@@ -28,6 +32,7 @@ impl Manipulation {
     pub fn line(&self) -> usize {
         match self {
             Manipulation::Insert(_, pos, _, _) => pos.zero_idx_line(),
+            Manipulation::Replace(_, range, _) => range.start().zero_idx_line(),
         }
     }
 
@@ -35,6 +40,7 @@ impl Manipulation {
     pub fn column(&self) -> usize {
         match self {
             Manipulation::Insert(_, pos, _, _) => pos.zero_idx_column(),
+            Manipulation::Replace(_, range, _) => range.start().zero_idx_column(),
         }
     }
 
@@ -42,13 +48,14 @@ impl Manipulation {
     pub fn raw_pos(&self) -> usize {
         match self {
             Manipulation::Insert(_, pos, _, _) => pos.raw_index(),
+            Manipulation::Replace(_, range, _) => range.start().raw_index(),
         }
     }
 
     #[must_use]
     pub fn file(&self) -> uuid::Uuid {
         match self {
-            Manipulation::Insert(file, _, _, _) => *file,
+            Manipulation::Insert(file, _, _, _) | Manipulation::Replace(file, _, _) => *file,
         }
     }
 }
@@ -74,8 +81,40 @@ fn frame_size(count: usize) -> usize {
     (count * 4).div_ceil(16) * 16
 }
 
+/// Where to insert code that must run just before `node`, and whether the
+/// inserted code needs to start on a new line.
+///
+/// Normally this is the start of the instruction's line. If a label shares
+/// that line, the code goes after the label (right before the instruction),
+/// so that jumps to the label still reach the inserted code.
+fn insertion_point(node: &CfgNode) -> (Position, bool) {
+    let start = *node.node().range().start();
+    let label_on_line = node
+        .labels()
+        .iter()
+        .any(|label| label.range().start().zero_idx_line() == start.zero_idx_line());
+    if label_on_line {
+        (start, true)
+    } else {
+        let mut line_start = start;
+        line_start.decrement_to_beginning_of_line();
+        (line_start, false)
+    }
+}
+
+/// Pick a label for the body of a function that is not used in the program.
+fn unused_label(cfg: &Cfg, base: &str) -> String {
+    let mut name = format!("{base}_body");
+    let mut n = 1;
+    while cfg.label_node_map.contains_key(&name) {
+        n += 1;
+        name = format!("{base}_body{n}");
+    }
+    name
+}
+
 #[must_use]
-pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
+pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Vec<Manipulation> {
     // go to the beginning of the function
     let entry = &func.entry();
     let exits = &func.exits();
@@ -111,23 +150,58 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
 
     let mut manipulations = Vec::new();
 
-    // Move range to beginning of line
-    let mut entry_range = *entry.node().range().start();
-    entry_range.decrement_to_beginning_of_line();
+    // Jumps inside the function back to its entry label must not run the
+    // prologue again. Give the original body a new label right after the
+    // prologue and send those jumps there instead.
+    let entry_labels: Vec<String> = entry
+        .labels()
+        .iter()
+        .map(|label| label.get().to_string())
+        .sorted()
+        .collect();
+    let internal_jumps: Vec<_> = func
+        .nodes()
+        .iter()
+        .filter_map(|node| node.node().jumps_to())
+        .filter(|target| entry_labels.contains(&target.get().to_string()))
+        .collect();
+    let mut entry_text = entry_text;
+    if let (false, Some(base)) = (internal_jumps.is_empty(), entry_labels.first()) {
+        let body = unused_label(cfg, base);
+        writeln!(entry_text, "{body}:").unwrap();
+        for target in internal_jumps {
+            manipulations.push(Manipulation::Replace(
+                entry.node().file(),
+                target.range(),
+                body.clone(),
+            ));
+        }
+    }
+
+    let (entry_pos, new_line) = insertion_point(entry);
+    let entry_text = if new_line {
+        format!("\n{entry_text}")
+    } else {
+        entry_text
+    };
     manipulations.push(Manipulation::Insert(
         entry.node().file(),
-        entry_range,
+        entry_pos,
         entry_text,
         offset,
     ));
 
     for exit in exits.iter() {
-        let mut exit_range = *exit.node().range().start();
-        exit_range.decrement_to_beginning_of_line();
+        let (exit_pos, new_line) = insertion_point(exit);
+        let text = if new_line {
+            format!("\n{exit_text}")
+        } else {
+            exit_text.clone()
+        };
         manipulations.push(Manipulation::Insert(
             exit.node().file(),
-            exit_range,
-            exit_text.clone(),
+            exit_pos,
+            text,
             offset,
         ));
     }
@@ -135,12 +209,12 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
     manipulations
 }
 
-/// Apply insertions to the text of one file.
+/// Apply insertions and replacements to the text of one file.
 ///
-/// Insertions are applied from the end of the text towards the start, so
-/// each one is placed at the position it was computed for regardless of the
-/// order they are given in. Insertions at the same position keep their
-/// relative order.
+/// They are applied from the end of the text towards the start, so each one
+/// is placed at the position it was computed for regardless of the order
+/// they are given in. Insertions at the same position keep their relative
+/// order. Replaced ranges must not overlap other manipulations.
 ///
 /// # Panics
 ///
@@ -155,6 +229,9 @@ pub fn apply_manipulations(text: &str, manipulations: &[Manipulation]) -> String
         match manipulation {
             Manipulation::Insert(_, pos, new_text, _) => {
                 out.insert_str(pos.raw_index(), new_text);
+            }
+            Manipulation::Replace(_, range, new_text) => {
+                out.replace_range(range.start().raw_index()..range.end().raw_index(), new_text);
             }
         }
     }
