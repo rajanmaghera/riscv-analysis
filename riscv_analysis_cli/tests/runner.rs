@@ -477,3 +477,17 @@ fn fixed_multiple_returns_restore_callee_saved_registers() {
     let out = PathBuf::from("./sample/fix-multiple-returns.fixed.json");
     run_test(asm, out);
 }
+
+#[test]
+fn fix_uses_aligned_frame_and_skips_functions_with_nothing_to_save() {
+    let asm = PathBuf::from("./sample/fix-frame-size.s");
+    let fixed = PathBuf::from("./sample/fix-frame-size.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_frame_size_sample_has_no_callee_saved_errors() {
+    let asm = PathBuf::from("./sample/fix-frame-size.fixed.s");
+    let out = PathBuf::from("./sample/fix-frame-size.fixed.json");
+    run_test(asm, out);
+}

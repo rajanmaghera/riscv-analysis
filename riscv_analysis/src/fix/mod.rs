@@ -68,6 +68,12 @@ impl Manipulation {
         .collect()
 }
 
+/// The stack frame size for saving `count` registers: one word each,
+/// rounded up so that sp stays 16-byte aligned.
+fn frame_size(count: usize) -> usize {
+    (count * 4).div_ceil(16) * 16
+}
+
 #[must_use]
 pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
     // go to the beginning of the function
@@ -76,9 +82,13 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
     // sorted to make the output nicer
     let regs = func.to_save().into_iter().sorted().collect_vec();
     let count = regs.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let frame_size = frame_size(count);
     let entry_text = format!(
         "# save to stack\naddi sp, sp, -{}\n{}",
-        count * 4,
+        frame_size,
         regs.iter()
             .enumerate()
             .fold(String::new(), |mut out, (i, reg)| {
@@ -94,7 +104,7 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
                 writeln!(out, "lw {}, {}(sp)", reg, i * 4).unwrap();
                 out
             }),
-        count * 4
+        frame_size
     );
 
     let offset = count + 4;
@@ -157,6 +167,13 @@ mod tests {
 
     fn insert(raw: usize, text: &str) -> Manipulation {
         Manipulation::Insert(uuid::Uuid::nil(), Position::new(0, 0, raw), text.into(), 1)
+    }
+
+    #[test]
+    fn frame_is_16_byte_aligned() {
+        assert_eq!(frame_size(1), 16);
+        assert_eq!(frame_size(4), 16);
+        assert_eq!(frame_size(5), 32);
     }
 
     #[test]
