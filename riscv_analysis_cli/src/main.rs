@@ -294,13 +294,21 @@ fn run_fix(fix: Fix) -> i32 {
     functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
     let mut found = HashSet::new();
     let mut manipulations = Vec::new();
+    let mut status = 0;
     for func in functions {
         let names: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
         if !fix.functions.is_empty() && !names.iter().any(|n| fix.functions.contains(n)) {
             continue;
         }
         found.extend(names);
-        let edits = fix_stack(&cfg, func);
+        let edits = match fix_stack(&cfg, func) {
+            Ok(edits) => edits,
+            Err(reason) => {
+                eprintln!("rva fix: not fixing {}: {reason}", func.name());
+                status = 1;
+                continue;
+            }
+        };
         if edits.iter().any(|edit| edit.file() != base) {
             eprintln!(
                 "rva fix: not fixing {}: it is not in {}",
@@ -311,7 +319,6 @@ fn run_fix(fix: Fix) -> i32 {
         }
         manipulations.extend(edits);
     }
-    let mut status = 0;
     for name in &fix.functions {
         if !found.contains(name) {
             eprintln!("rva fix: no function named {name}");

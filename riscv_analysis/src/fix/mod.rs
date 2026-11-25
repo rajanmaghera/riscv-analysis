@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use crate::{
+    analysis::{Location, Value},
     cfg::{Cfg, CfgNode, Function},
-    parser::{InstructionProperties, Position, Range},
+    parser::{InstructionProperties, Position, RVRegister, Range},
     passes::DiagnosticLocation,
 };
 use itertools::Itertools;
@@ -102,6 +103,73 @@ fn insertion_point(node: &CfgNode) -> (Position, bool) {
     }
 }
 
+/// Why the stack fix was not applied to a function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FixRefusal {
+    /// At this return (1-based line), sp is not the value it had at the
+    /// function entry, so the restores would read the wrong stack slots.
+    UnbalancedStack(usize),
+    /// This return (1-based line) also belongs to another function, so the
+    /// restores would also run when that function returns.
+    SharedReturn(usize),
+    /// This instruction (1-based line) accesses memory at or above the entry
+    /// sp, such as an argument passed on the stack. The new frame would move
+    /// it to a different offset from sp.
+    CallerFrameAccess(usize),
+}
+
+impl std::fmt::Display for FixRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FixRefusal::UnbalancedStack(line) => write!(
+                f,
+                "sp at the return on line {line} is not the same as at the entry"
+            ),
+            FixRefusal::SharedReturn(line) => write!(
+                f,
+                "the return on line {line} is also part of another function"
+            ),
+            FixRefusal::CallerFrameAccess(line) => write!(
+                f,
+                "line {line} accesses the stack at or above sp at the entry, \
+                 which a new stack frame would shift"
+            ),
+        }
+    }
+}
+
+fn line_of(node: &CfgNode) -> usize {
+    node.node().range().start().zero_idx_line() + 1
+}
+
+/// Check that adding a frame at the entry and popping it at every return
+/// keeps the function's behaviour.
+fn check_fixable(func: &Function) -> Result<(), FixRefusal> {
+    let sp = Location::Register(RVRegister::stack_pointer());
+    let mut exits: Vec<_> = func.exits().iter().cloned().collect();
+    exits.sort_by_key(|exit| line_of(exit));
+    for exit in &exits {
+        if exit.functions().len() > 1 {
+            return Err(FixRefusal::SharedReturn(line_of(exit)));
+        }
+        if exit.real_val_in().get(&sp) != Value::InitialStackPointer(0) {
+            return Err(FixRefusal::UnbalancedStack(line_of(exit)));
+        }
+    }
+    for node in func.nodes().iter() {
+        let Some((base, imm)) = node.node().uses_memory_location() else {
+            continue;
+        };
+        let address = node.real_val_in().get(&Location::Register(base));
+        if let (Value::InitialStackPointer(offset), Some(imm)) = (address, imm.value()) {
+            if offset.saturating_add(imm) >= 0 {
+                return Err(FixRefusal::CallerFrameAccess(line_of(node)));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Pick a label for the body of a function that is not used in the program.
 fn unused_label(cfg: &Cfg, base: &str) -> String {
     let mut name = format!("{base}_body");
@@ -113,8 +181,14 @@ fn unused_label(cfg: &Cfg, base: &str) -> String {
     name
 }
 
-#[must_use]
-pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Vec<Manipulation> {
+/// Save the callee-saved registers that `func` writes at its entry and
+/// restore them before each of its returns.
+///
+/// # Errors
+///
+/// Returns why the function was left alone when the inserted frame would
+/// change what the function does.
+pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, FixRefusal> {
     // go to the beginning of the function
     let entry = &func.entry();
     let exits = &func.exits();
@@ -122,8 +196,9 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Vec<Manipulation> {
     let regs = func.to_save().into_iter().sorted().collect_vec();
     let count = regs.len();
     if count == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
+    check_fixable(func)?;
     let frame_size = frame_size(count);
     let entry_text = format!(
         "# save to stack\naddi sp, sp, -{}\n{}",
@@ -206,7 +281,7 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Vec<Manipulation> {
         ));
     }
 
-    manipulations
+    Ok(manipulations)
 }
 
 /// Apply insertions and replacements to the text of one file.
