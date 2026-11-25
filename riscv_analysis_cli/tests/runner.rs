@@ -78,6 +78,19 @@ fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
     assert!(output_eq(actual, expected));
 }
 
+/// Run `rva fix` on `asm` and compare its output with the `expected` file.
+fn run_fix_test(asm: PathBuf, expected: PathBuf, args: &[&str]) {
+    let dir = PathBuf::from("tests/");
+    let _ = env::set_current_dir(dir);
+
+    let mut bin = rva_bin();
+    let cmd = bin.arg("fix").arg(asm).args(args);
+    let out = cmd.output().unwrap();
+    let actual = String::from_utf8(out.stdout).unwrap();
+    let expected = fs::read_to_string(expected).unwrap();
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn no_args() {
     let mut cmd = rva_bin();
@@ -449,4 +462,18 @@ fn timings_are_printed_as_json_on_stderr() {
             "missing phase {phase}: {stderr}"
         );
     }
+}
+
+#[test]
+fn fix_restores_before_every_return() {
+    let asm = PathBuf::from("./sample/fix-multiple-returns.s");
+    let fixed = PathBuf::from("./sample/fix-multiple-returns.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_multiple_returns_restore_callee_saved_registers() {
+    let asm = PathBuf::from("./sample/fix-multiple-returns.fixed.s");
+    let out = PathBuf::from("./sample/fix-multiple-returns.fixed.json");
+    run_test(asm, out);
 }

@@ -17,7 +17,7 @@ use std::fmt::Write;
 /// TODO if there are multiple exit points, convert to a single exit point by adding
 ///   a label in between
 pub enum Manipulation {
-    /// Insert text at a given position
+    /// Insert text before the character at a given position
     ///
     /// (file, position, text, lines)
     Insert(uuid::Uuid, Position, String, usize),
@@ -77,7 +77,7 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
     let regs = func.to_save().into_iter().sorted().collect_vec();
     let count = regs.len();
     let entry_text = format!(
-        "\n# save to stack\naddi sp, sp, -{}\n{}\n",
+        "# save to stack\naddi sp, sp, -{}\n{}",
         count * 4,
         regs.iter()
             .enumerate()
@@ -87,7 +87,7 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
             })
     );
     let exit_text = format!(
-        "\n# restore from stack\n{}addi sp, sp, {}\n\n",
+        "# restore from stack\n{}addi sp, sp, {}\n",
         regs.iter()
             .enumerate()
             .fold(String::new(), |mut out, (i, reg)| {
@@ -123,4 +123,56 @@ pub fn fix_stack(func: &Rc<Function>) -> Vec<Manipulation> {
     }
 
     manipulations
+}
+
+/// Apply insertions to the text of one file.
+///
+/// Insertions are applied from the end of the text towards the start, so
+/// each one is placed at the position it was computed for regardless of the
+/// order they are given in. Insertions at the same position keep their
+/// relative order.
+///
+/// # Panics
+///
+/// Panics if a position is past the end of `text` or not on a character
+/// boundary.
+#[must_use]
+pub fn apply_manipulations(text: &str, manipulations: &[Manipulation]) -> String {
+    let mut sorted: Vec<(usize, &Manipulation)> = manipulations.iter().enumerate().collect();
+    sorted.sort_by_key(|(order, m)| (std::cmp::Reverse(m.raw_pos()), std::cmp::Reverse(*order)));
+    let mut out = text.to_string();
+    for (_, manipulation) in sorted {
+        match manipulation {
+            Manipulation::Insert(_, pos, new_text, _) => {
+                out.insert_str(pos.raw_index(), new_text);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn insert(raw: usize, text: &str) -> Manipulation {
+        Manipulation::Insert(uuid::Uuid::nil(), Position::new(0, 0, raw), text.into(), 1)
+    }
+
+    #[test]
+    fn applies_in_any_order() {
+        let text = "a\nb\nc\n";
+        let expected = "a\nX\nb\nY\nc\n";
+        let forward = [insert(2, "X\n"), insert(4, "Y\n")];
+        let backward = [insert(4, "Y\n"), insert(2, "X\n")];
+        assert_eq!(apply_manipulations(text, &forward), expected);
+        assert_eq!(apply_manipulations(text, &backward), expected);
+    }
+
+    #[test]
+    fn keeps_order_at_same_position() {
+        let text = "a\n";
+        let fixes = [insert(0, "1\n"), insert(0, "2\n")];
+        assert_eq!(apply_manipulations(text, &fixes), "1\n2\na\n");
+    }
 }
