@@ -1,0 +1,58 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/bad-func-recursive.s",
+      "title": "Stack pointer is invalid",
+      "description": "The stack pointer should be sp - x, but it is B",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 3,
+          "column": 4,
+          "raw": 35
+        },
+        "end": {
+          "line": 3,
+          "column": 18,
+          "raw": 49
+        }
+      }
+    },
+    {
+      "file": "sample/bad-func-recursive.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 12,
+          "column": 9,
+          "raw": 190
+        },
+        "end": {
+          "line": 12,
+          "column": 11,
+          "raw": 192
+        }
+      }
+    },
+    {
+      "file": "sample/bad-func-recursive.s",
+      "title": "Callee saved register is maybe not restored",
+      "description": "Registers s0 is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 25,
+          "column": 4,
+          "raw": 543
+        },
+        "end": {
+          "line": 25,
+          "column": 7,
+          "raw": 546
+        }
+      }
+    }
+  ]
+}
