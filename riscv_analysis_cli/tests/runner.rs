@@ -228,3 +228,51 @@ fn indirect_tail_call_reads_argument_registers() {
     let out = PathBuf::from("./sample/indirect-tail-call.json");
     run_test(asm, out);
 }
+
+// bad_func samples: good_func saves ra and s0 in its frame and calls
+// bad_func, which breaks the calling convention on the a0 < 0 path.
+// The expected output records what is reported today. Writes into the
+// caller's frame (sw at 12(sp) with no frame of its own) are not reported
+// yet, and the s0 clobber is reported only at the ret, without the write
+// that caused it.
+
+#[test]
+fn bad_func_control() {
+    // bad_func is just ret: only the harness diagnostics remain.
+    let asm = PathBuf::from("./sample/bad-func-control.s");
+    let out = PathBuf::from("./sample/bad-func-control.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn bad_func_leaf_s0() {
+    // s0 is overwritten on one path and not restored.
+    let asm = PathBuf::from("./sample/bad-func-leaf-s0.s");
+    let out = PathBuf::from("./sample/bad-func-leaf-s0.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn bad_func_leaf_ra_slot() {
+    // sw a0, 12(sp) overwrites the caller's saved ra on one path.
+    let asm = PathBuf::from("./sample/bad-func-leaf-ra-slot.s");
+    let out = PathBuf::from("./sample/bad-func-leaf-ra-slot.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn bad_func_leaf_both() {
+    // Both of the above on the same path.
+    let asm = PathBuf::from("./sample/bad-func-leaf-both.s");
+    let out = PathBuf::from("./sample/bad-func-leaf-both.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn bad_func_recursive() {
+    // Recursive version: saves ra into the caller's frame and uses s0
+    // without saving it.
+    let asm = PathBuf::from("./sample/bad-func-recursive.s");
+    let out = PathBuf::from("./sample/bad-func-recursive.json");
+    run_test(asm, out);
+}
