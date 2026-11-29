@@ -41,6 +41,21 @@ pub trait IsSomeDisplayableDiagnostic: DiagnosticLocation {
     }
 
     fn get_error_code(&self) -> &'static str;
+
+    /// Related information to this error, as owned items.
+    fn related_items(&self) -> Vec<super::RelatedDiagnosticItem> {
+        self.get_related_information()
+            .map(|items| {
+                items
+                    .map(|item| super::RelatedDiagnosticItem {
+                        file: item.file(),
+                        range: item.range(),
+                        description: item.get_description(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +194,10 @@ impl std::fmt::Display for LintError {
 impl IsSomeDisplayableDiagnostic for LintError {
     fn get_severity(&self) -> SeverityLevel {
         self.into()
+    }
+
+    fn related_items(&self) -> Vec<super::RelatedDiagnosticItem> {
+        DiagnosticMessage::related(self).unwrap_or_default()
     }
 
     fn get_error_code(&self) -> &'static str {

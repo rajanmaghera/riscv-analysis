@@ -34,7 +34,25 @@
           "column": 18,
           "raw": 175
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/indirect-call.s",
+          "description": "Indirect call occurs here",
+          "range": {
+            "start": {
+              "line": 12,
+              "column": 4,
+              "raw": 142
+            },
+            "end": {
+              "line": 12,
+              "column": 18,
+              "raw": 156
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/indirect-call.s",

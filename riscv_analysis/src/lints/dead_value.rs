@@ -3,7 +3,10 @@ use std::rc::Rc;
 use crate::{
     cfg::Cfg,
     parser::{HasRegisterSets, InstructionProperties, RVRegister},
-    passes::{DiagnosticBuilder, DiagnosticCertainty, DiagnosticManager, LintError, LintPass},
+    passes::{
+        DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintError,
+        LintPass,
+    },
 };
 
 #[non_exhaustive]
@@ -66,6 +69,7 @@ impl LintPass for DeadValuePass {
                                 "{item} is caller-saved and may be overwritten by the indirect call"
                             ))
                             .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
+                            .related("Indirect call occurs here", node.as_raw_token())
                             .is_error_on(&range),
                         );
                     }

@@ -8,7 +8,7 @@ use riscv_analysis::passes::{DiagnosticItem, SeverityLevel};
 use riscv_analysis::reader::FileReader;
 use uuid::Uuid;
 
-use riscv_analysis_cli::wrapper::{DiagnosticTestCase, TestCase};
+use riscv_analysis_cli::wrapper::{DiagnosticTestCase, RelatedTestCase, TestCase};
 
 use crate::pretty_print_options::PrettyPrintOptions;
 
@@ -159,6 +159,19 @@ impl PrettyPrint {
             acc.push_str(format!(" {}\n", item.description).as_str());
         }
 
+        // Print the related locations
+        for related in item.related.iter().flatten() {
+            acc.push_str(format!(" note: {}\n", related.description).as_str());
+            if let Some(text) = self.get_file(parser, &related.file) {
+                let line = related.range.start().zero_idx_line();
+                if let Some(region) = Self::get_line(text, line) {
+                    let start = related.range.start().zero_idx_column();
+                    let end = related.range.end().zero_idx_column();
+                    acc.push_str(&Self::format_region(region, line, start, end));
+                }
+            }
+        }
+
         acc.push('\n');
         acc
     }
@@ -202,6 +215,15 @@ impl JSONPrint {
         }
     }
 
+    /// The canonical path of a file, if it is known.
+    fn path_of<T: FileReader>(parser: &RVFileParser<T>, file: Uuid) -> Option<String> {
+        parser
+            .reader
+            .get_filename(file)
+            .map(|f| fs::canonicalize(f).unwrap_or_default())
+            .map(|p| p.to_str().unwrap_or_default().to_string())
+    }
+
     /// Convert a single diagnostic item to JSON
     fn wrap_item<T: FileReader>(
         &self,
@@ -209,11 +231,7 @@ impl JSONPrint {
         item: &DiagnosticItem,
     ) -> DiagnosticTestCase {
         // Get the fields
-        let path = parser
-            .reader
-            .get_filename(item.file)
-            .map(|f| fs::canonicalize(f).unwrap_or_default())
-            .map(|p| p.to_str().unwrap_or_default().to_string());
+        let path = Self::path_of(parser, item.file);
         let level = match item.level {
             SeverityLevel::Error => "Error",
             SeverityLevel::Warning => "Warning",
@@ -221,12 +239,24 @@ impl JSONPrint {
             SeverityLevel::Hint => "Hint",
         };
 
+        let related = item
+            .related
+            .iter()
+            .flatten()
+            .map(|r| RelatedTestCase {
+                file: Self::path_of(parser, r.file),
+                description: r.description.clone(),
+                range: r.range.clone().into(),
+            })
+            .collect();
+
         DiagnosticTestCase {
             file: path,
             title: item.title.clone(),
             description: item.description.clone(),
             level: level.to_string(),
             range: item.range.clone().into(),
+            related,
         }
     }
 }

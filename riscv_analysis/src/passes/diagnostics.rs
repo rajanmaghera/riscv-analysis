@@ -47,7 +47,7 @@ impl DiagnosticItem {
         let file = item.file();
         let title = item.get_title();
         let description = item.get_long_description();
-        let related = None;
+        let related = Some(item.related_items()).filter(|r| !r.is_empty());
         DiagnosticItem {
             file,
             range,

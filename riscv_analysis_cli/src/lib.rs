@@ -14,6 +14,16 @@ pub mod wrapper {
         pub description: String,
         pub level: String,
         pub range: RangeTestCase,
+        /// Other locations that explain this diagnostic.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub related: Vec<RelatedTestCase>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug)]
+    pub struct RelatedTestCase {
+        pub file: Option<String>,
+        pub description: String,
+        pub range: RangeTestCase,
     }
 
     #[derive(Serialize, Deserialize, PartialEq, Debug)]

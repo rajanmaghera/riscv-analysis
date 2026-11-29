@@ -27,6 +27,12 @@ fn diagnostic_eq(actual: &DiagnosticTestCase, expected: &DiagnosticTestCase) -> 
         && actual.description == expected.description
         && actual.level == expected.level
         && actual.range == expected.range
+        && actual.related.len() == expected.related.len()
+        && actual.related.iter().zip(&expected.related).all(|(a, e)| {
+            file_to_path(a.file.clone()) == file_to_path(e.file.clone())
+                && a.description == e.description
+                && a.range == e.range
+        })
 }
 
 fn output_eq(actual: TestCase, expected: TestCase) -> bool {
@@ -328,4 +334,13 @@ fn stack_alignment_can_be_set_to_16_bytes() {
     let asm = PathBuf::from("./sample/stack-alignment.s");
     let out = PathBuf::from("./sample/stack-alignment-16.json");
     run_test_with_args(asm, out, &["--stack-alignment", "16"]);
+}
+
+#[test]
+fn use_after_call_points_at_the_call() {
+    // The error is at the read of t0; the call that may overwrite it is
+    // attached as related information.
+    let asm = PathBuf::from("./sample/use-after-call-related.s");
+    let out = PathBuf::from("./sample/use-after-call-related.json");
+    run_test(asm, out);
 }
