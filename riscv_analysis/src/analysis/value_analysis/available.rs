@@ -58,6 +58,15 @@ impl GenerationPass for AvailableValuePass {
                     val_in.join(&func_entry_map);
                 }
 
+                // The program starts with a valid stack pointer: treat the
+                // program entry's sp as the initial stack pointer.
+                if node.is_program_entry() {
+                    val_in.join_registers([(
+                        RVRegister::stack_pointer(),
+                        Value::InitialStackPointer(0),
+                    )]);
+                }
+
                 let mut val_out = val_in.clone();
                 symbolically_execute(&mut val_out, &node.node());
 

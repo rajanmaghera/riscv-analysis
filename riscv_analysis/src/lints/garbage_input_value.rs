@@ -1,5 +1,5 @@
 use crate::{
-    cfg::Cfg,
+    cfg::{Cfg, RegisterSet},
     parser::{HasRegisterSets, RVRegister},
     passes::{DiagnosticManager, LintError, LintPass},
 };
@@ -30,7 +30,12 @@ impl LintPass for GarbageInputValuePass {
         for node in cfg.iter_source() {
             if node.is_program_entry() {
                 // get registers
-                let garbage = node.live_in() - RVRegister::program_args_set();
+                // sp and gp are set up before the program starts.
+                let garbage = node.live_in()
+                    - RVRegister::program_args_set()
+                    - [RVRegister::stack_pointer(), RVRegister::X3]
+                        .into_iter()
+                        .collect::<RegisterSet>();
                 if !garbage.is_empty() {
                     let mut ranges = Vec::new();
                     for reg in &garbage {

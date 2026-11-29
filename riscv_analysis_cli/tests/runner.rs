@@ -276,3 +276,21 @@ fn bad_func_recursive() {
     let out = PathBuf::from("./sample/bad-func-recursive.json");
     run_test(asm, out);
 }
+
+#[test]
+fn stack_pointer_is_valid_at_program_entry() {
+    // main allocates a frame and calls f: sp is valid at the call, and
+    // reading sp in main is not a use before assignment.
+    let asm = PathBuf::from("./sample/program-entry-sp.s");
+    let out = PathBuf::from("./sample/program-entry-sp.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn misaligned_sp_in_program_entry_is_reported() {
+    // With sp known at the program entry, sp - 2 at the call is reported
+    // as misaligned.
+    let asm = PathBuf::from("./sample/program-entry-sp-misaligned.s");
+    let out = PathBuf::from("./sample/program-entry-sp-misaligned.json");
+    run_test(asm, out);
+}
