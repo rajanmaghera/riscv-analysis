@@ -1,0 +1,76 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/sp-not-restored-origins.s",
+      "title": "Callee saved register is not restored",
+      "description": "Registers sp is/are not restored",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 4,
+          "raw": 260
+        },
+        "end": {
+          "line": 13,
+          "column": 7,
+          "raw": 263
+        }
+      },
+      "related": [
+        {
+          "file": "sample/sp-not-restored-origins.s",
+          "description": "sp is moved here and not moved back before the return",
+          "range": {
+            "start": {
+              "line": 9,
+              "column": 4,
+              "raw": 185
+            },
+            "end": {
+              "line": 9,
+              "column": 20,
+              "raw": 201
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/sp-not-restored-origins.s",
+      "title": "Callee saved register is not restored on at least one path",
+      "description": "Registers sp is/are overwritten and not restored on at least one path to this return",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 20,
+          "column": 4,
+          "raw": 426
+        },
+        "end": {
+          "line": 20,
+          "column": 7,
+          "raw": 429
+        }
+      },
+      "related": [
+        {
+          "file": "sample/sp-not-restored-origins.s",
+          "description": "sp is moved here and not moved back before the return",
+          "range": {
+            "start": {
+              "line": 18,
+              "column": 4,
+              "raw": 381
+            },
+            "end": {
+              "line": 18,
+              "column": 20,
+              "raw": 397
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

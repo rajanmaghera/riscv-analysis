@@ -363,3 +363,12 @@ fn not_restored_points_at_the_writes() {
     let out = PathBuf::from("./sample/not-restored-origins.json");
     run_test(asm, out);
 }
+
+#[test]
+fn sp_not_restored_points_at_the_adjustment() {
+    // When sp is not restored at a return, the instruction that moved it
+    // is attached as related information.
+    let asm = PathBuf::from("./sample/sp-not-restored-origins.s");
+    let out = PathBuf::from("./sample/sp-not-restored-origins.json");
+    run_test(asm, out);
+}
