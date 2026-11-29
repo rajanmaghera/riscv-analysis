@@ -104,10 +104,18 @@ fn transfer(node: &CfgNode, original: Value, copies: &Copies) -> Copies {
     // A call may or may not overwrite the caller-saved registers and the
     // stack below sp.
     if node.calls_to().is_some() || node.is_indirect_call() || node.is_ecall() {
+        let sp_at_call = match node
+            .real_val_in()
+            .get(&Location::Register(RVRegister::stack_pointer()))
+        {
+            Value::InitialStackPointer(x) => Some(x),
+            _ => None,
+        };
         for (loc, copy) in &mut out {
             let clobbered = match loc {
                 Location::Register(r) => RVRegister::caller_saved_set().contains(r),
-                Location::StackPointerOffset32(_) => true,
+                // Only the memory below sp at the call.
+                Location::StackPointerOffset32(k) => sp_at_call.is_none_or(|sp| *k < sp),
             };
             if clobbered {
                 *copy = Held::POSSIBLE;
@@ -118,19 +126,23 @@ fn transfer(node: &CfgNode, original: Value, copies: &Copies) -> Copies {
     match node.node() {
         RVInstructionNode::Store(store) => {
             let value = copies.get(&Location::Register(*store.rs2.get())).copied();
+            let width = match store.inst.get() {
+                StoreType::Sb => 1,
+                StoreType::Sh => 2,
+                StoreType::Sw => 4,
+            };
             match stack_slot(node, *store.rs1.get(), store.imm.value()) {
-                Some(slot) if slot % 4 == 0 && store.inst.get() == &StoreType::Sw => {
-                    let loc = Location::StackPointerOffset32(slot);
-                    match value {
-                        Some(copy) => out.insert(loc, copy),
-                        None => out.remove(&loc),
-                    };
-                }
                 Some(slot) => {
-                    // A partial write ruins any copy in the words it touches.
-                    let start = slot.div_euclid(4) * 4;
-                    out.remove(&Location::StackPointerOffset32(start));
-                    out.remove(&Location::StackPointerOffset32(start + 4));
+                    // The store replaces any copy in the bytes it writes. A
+                    // copy is kept by the 4-byte word it starts at, which need
+                    // not be aligned.
+                    out.retain(|loc, _| match loc {
+                        Location::StackPointerOffset32(k) => !(*k < slot + width && slot < k + 4),
+                        Location::Register(_) => true,
+                    });
+                    if let (StoreType::Sw, Some(copy)) = (store.inst.get(), value) {
+                        out.insert(Location::StackPointerOffset32(slot), copy);
+                    }
                 }
                 None => {
                     // An unknown address may overwrite any copy in memory.
@@ -146,7 +158,7 @@ fn transfer(node: &CfgNode, original: Value, copies: &Copies) -> Copies {
             let rd = Location::Register(*load.rd.get());
             let full_word = matches!(load.inst.get(), LoadType::Lw | LoadType::Lwu);
             match stack_slot(node, *load.rs1.get(), load.imm.value()) {
-                Some(slot) if full_word && slot % 4 == 0 => {
+                Some(slot) if full_word => {
                     match copies.get(&Location::StackPointerOffset32(slot)) {
                         Some(copy) => out.insert(rd, *copy),
                         None => out.remove(&rd),

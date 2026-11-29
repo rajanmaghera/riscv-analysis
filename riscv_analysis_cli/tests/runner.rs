@@ -372,3 +372,12 @@ fn sp_not_restored_points_at_the_adjustment() {
     let out = PathBuf::from("./sample/sp-not-restored-origins.json");
     run_test(asm, out);
 }
+
+#[test]
+fn ra_saved_at_unaligned_offset_is_restored() {
+    // ra is saved and reloaded at the same unaligned offset above sp,
+    // across a call: it is restored, so only s0 is reported.
+    let asm = PathBuf::from("./sample/unaligned-frame-restore.s");
+    let out = PathBuf::from("./sample/unaligned-frame-restore.json");
+    run_test(asm, out);
+}
