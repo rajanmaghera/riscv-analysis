@@ -2,24 +2,6 @@
   "diagnostics": [
     {
       "file": "sample/byte-store-over-saved-ra.s",
-      "title": "Stack pointer is invalid",
-      "description": "The stack pointer should be sp - x, but it is B",
-      "level": "Error",
-      "range": {
-        "start": {
-          "line": 1,
-          "column": 4,
-          "raw": 10
-        },
-        "end": {
-          "line": 1,
-          "column": 10,
-          "raw": 16
-        }
-      }
-    },
-    {
-      "file": "sample/byte-store-over-saved-ra.s",
       "title": "Callee saved register is maybe not restored",
       "description": "Registers ra is/are potentially not restored",
       "level": "Warning",

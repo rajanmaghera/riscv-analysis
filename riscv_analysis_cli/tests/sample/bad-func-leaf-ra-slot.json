@@ -2,24 +2,6 @@
   "diagnostics": [
     {
       "file": "sample/bad-func-leaf-ra-slot.s",
-      "title": "Stack pointer is invalid",
-      "description": "The stack pointer should be sp - x, but it is B",
-      "level": "Error",
-      "range": {
-        "start": {
-          "line": 3,
-          "column": 4,
-          "raw": 35
-        },
-        "end": {
-          "line": 3,
-          "column": 18,
-          "raw": 49
-        }
-      }
-    },
-    {
-      "file": "sample/bad-func-leaf-ra-slot.s",
       "title": "Unused value",
       "description": "",
       "level": "Warning",

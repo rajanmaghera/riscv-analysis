@@ -2,42 +2,6 @@
   "diagnostics": [
     {
       "file": "sample/indirect-call.s",
-      "title": "Stack pointer is invalid",
-      "description": "The stack pointer should be sp - x, but it is B",
-      "level": "Error",
-      "range": {
-        "start": {
-          "line": 1,
-          "column": 4,
-          "raw": 10
-        },
-        "end": {
-          "line": 1,
-          "column": 10,
-          "raw": 16
-        }
-      }
-    },
-    {
-      "file": "sample/indirect-call.s",
-      "title": "Stack pointer is invalid",
-      "description": "The stack pointer should be sp - x, but it is B",
-      "level": "Error",
-      "range": {
-        "start": {
-          "line": 2,
-          "column": 4,
-          "raw": 21
-        },
-        "end": {
-          "line": 2,
-          "column": 12,
-          "raw": 29
-        }
-      }
-    },
-    {
-      "file": "sample/indirect-call.s",
       "title": "Unused value",
       "description": "",
       "level": "Warning",

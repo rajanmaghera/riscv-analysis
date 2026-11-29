@@ -2,24 +2,6 @@
   "diagnostics": [
     {
       "file": "sample/ret-s0-not-restored.s",
-      "title": "Stack pointer is invalid",
-      "description": "The stack pointer should be sp - x, but it is B",
-      "level": "Error",
-      "range": {
-        "start": {
-          "line": 1,
-          "column": 4,
-          "raw": 10
-        },
-        "end": {
-          "line": 1,
-          "column": 10,
-          "raw": 16
-        }
-      }
-    },
-    {
-      "file": "sample/ret-s0-not-restored.s",
       "title": "Callee saved register is not restored",
       "description": "Registers s0 is/are not restored",
       "level": "Error",

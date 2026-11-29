@@ -13,11 +13,13 @@
   val_in:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
     memory_range_map:
       ranges: {}
   val_out:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
     memory_range_map:
       ranges: {}
@@ -37,12 +39,14 @@
   val_in:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
     memory_range_map:
       ranges: {}
   val_out:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
       11: !Const 20
     memory_range_map:
@@ -65,6 +69,7 @@
   val_in:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
       11: !Const 20
     memory_range_map:
@@ -72,6 +77,7 @@
   val_out:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
       11: !Const 20
       12: !Const 30
@@ -94,6 +100,7 @@
   val_in:
     register_map:
       0: !Const 0
+      2: !InitialStackPointer 0
       10: !Const 10
       11: !Const 20
       12: !Const 30
@@ -103,6 +110,7 @@
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -119,7 +127,10 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   live_in:
   - 10
   live_out:
@@ -139,6 +150,7 @@
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -155,11 +167,15 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   val_out:
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -176,7 +192,10 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   live_in:
   - 10
   live_out:
@@ -194,6 +213,7 @@
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -210,11 +230,15 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   val_out:
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -231,7 +255,10 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   live_in:
   - 10
   - 17
@@ -250,6 +277,7 @@
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -266,11 +294,15 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   val_out:
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -287,7 +319,10 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   live_out:
   - 17
 - node: !Basic
@@ -300,6 +335,7 @@
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -316,11 +352,15 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   val_out:
     register_map:
       0: !Const 0
       1: UnknownConst
+      2: !InitialStackPointer 0
       5: UnknownConst
       6: UnknownConst
       7: UnknownConst
@@ -337,7 +377,10 @@
       30: UnknownConst
       31: UnknownConst
     memory_range_map:
-      ranges: {}
+      ranges:
+        -2147483648:
+        - 0
+        - UnknownConst
   live_in:
   - 17
 - node: !IArith
