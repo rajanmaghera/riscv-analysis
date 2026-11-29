@@ -354,3 +354,12 @@ fn value_below_sp_read_after_call() {
     let out = PathBuf::from("./sample/stack-below-sp.json");
     run_test(asm, out);
 }
+
+#[test]
+fn not_restored_points_at_the_writes() {
+    // The error is at the return; each write that overwrote s0 is attached
+    // as related information.
+    let asm = PathBuf::from("./sample/not-restored-origins.s");
+    let out = PathBuf::from("./sample/not-restored-origins.json");
+    run_test(asm, out);
+}

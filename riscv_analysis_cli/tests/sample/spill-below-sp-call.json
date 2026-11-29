@@ -68,7 +68,25 @@
           "column": 7,
           "raw": 102
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/spill-below-sp-call.s",
+          "description": "ra may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 8,
+              "column": 4,
+              "raw": 81
+            },
+            "end": {
+              "line": 8,
+              "column": 17,
+              "raw": 94
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/spill-below-sp-call.s",

@@ -16,7 +16,25 @@
           "column": 9,
           "raw": 82
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/return-via-copy-of-ra-s0-not-restored.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 7,
+              "column": 4,
+              "raw": 64
+            },
+            "end": {
+              "line": 7,
+              "column": 12,
+              "raw": 72
+            }
+          }
+        }
+      ]
     }
   ]
 }

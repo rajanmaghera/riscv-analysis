@@ -52,7 +52,25 @@
           "column": 7,
           "raw": 434
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/bad-func-leaf-both.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 19,
+              "column": 4,
+              "raw": 300
+            },
+            "end": {
+              "line": 19,
+              "column": 18,
+              "raw": 314
+            }
+          }
+        }
+      ]
     }
   ]
 }

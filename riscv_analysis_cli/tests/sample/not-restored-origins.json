@@ -1,0 +1,74 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/not-restored-origins.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 15,
+          "column": 9,
+          "raw": 304
+        },
+        "end": {
+          "line": 15,
+          "column": 11,
+          "raw": 306
+        }
+      }
+    },
+    {
+      "file": "sample/not-restored-origins.s",
+      "title": "Callee saved register is not restored",
+      "description": "Registers s0 is/are not restored",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 16,
+          "column": 4,
+          "raw": 315
+        },
+        "end": {
+          "line": 16,
+          "column": 7,
+          "raw": 318
+        }
+      },
+      "related": [
+        {
+          "file": "sample/not-restored-origins.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 10,
+              "column": 4,
+              "raw": 206
+            },
+            "end": {
+              "line": 10,
+              "column": 14,
+              "raw": 216
+            }
+          }
+        },
+        {
+          "file": "sample/not-restored-origins.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 13,
+              "column": 4,
+              "raw": 263
+            },
+            "end": {
+              "line": 13,
+              "column": 18,
+              "raw": 277
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

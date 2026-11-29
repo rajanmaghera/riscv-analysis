@@ -4,7 +4,9 @@ use crate::parser::{
     HasIdentity, HasRegisterSets, InstructionProperties, LoadType, RVInstructionNode, RVRegister,
     RegisterProperties, StoreType,
 };
-use crate::passes::{DiagnosticBuilder, DiagnosticCertainty, DiagnosticManager, LintPass};
+use crate::passes::{
+    DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintPass,
+};
 use itertools::Itertools;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -191,9 +193,17 @@ fn transfer(node: &CfgNode, original: Value, copies: &Copies) -> Copies {
     out
 }
 
+/// The copies of the original value of a register on entry to and exit
+/// from each node of a function.
+struct CopyStates {
+    ins: HashMap<Uuid, Copies>,
+    outs: HashMap<Uuid, Copies>,
+}
+
 /// Forward dataflow over the nodes of `func`: for every node, the locations
-/// that may hold a copy of the original value of `reg` on entry to it.
-fn copies_in(cfg: &Cfg, func: &Function, reg: RVRegister) -> HashMap<Uuid, Copies> {
+/// that may hold a copy of the original value of `reg` on entry to it and
+/// on exit from it.
+fn copy_states(cfg: &Cfg, func: &Function, reg: RVRegister) -> CopyStates {
     let original = Value::Initial(reg);
     let nodes: Vec<Rc<CfgNode>> = func.nodes().iter().cloned().collect();
     let in_func: HashSet<Uuid> = nodes.iter().map(|n| n.id()).collect();
@@ -237,7 +247,105 @@ fn copies_in(cfg: &Cfg, func: &Function, reg: RVRegister) -> HashMap<Uuid, Copie
             }
         }
     }
-    ins
+    CopyStates { ins, outs: out }
+}
+
+/// Why a node is a possible origin of a register not being restored.
+enum Origin {
+    /// The node overwrote the register with something that is not the
+    /// original value.
+    Overwritten,
+    /// The node loaded the register from memory that does not hold the
+    /// original value.
+    ReloadedWrongValue,
+    /// The node wrote the register with a value that may not be the
+    /// original.
+    MaybeOverwritten,
+    /// The node restores the register on some of the paths into it only.
+    RestoredOnSomePaths,
+}
+
+/// Walk back from `exit` through `func` to the writes of `reg` that may
+/// leave it without its original value at `exit`. A path ends at the first
+/// write of `reg` found on it.
+fn origins(
+    cfg: &Cfg,
+    func: &Function,
+    reg: RVRegister,
+    exit: &CfgNode,
+    states: &CopyStates,
+) -> Vec<(Rc<CfgNode>, Origin)> {
+    let in_func: HashSet<Uuid> = func.nodes().iter().map(|n| n.id()).collect();
+    let mut found = Vec::new();
+    let mut seen: HashSet<Uuid> = HashSet::new();
+    let mut work: Vec<Rc<CfgNode>> = cfg
+        .get_prevs(exit)
+        .filter(|n| in_func.contains(&n.id()))
+        .cloned()
+        .collect();
+    while let Some(node) = work.pop() {
+        if !seen.insert(node.id()) {
+            continue;
+        }
+        if node.writes_to().iter().any(|r| *r.get() == reg) {
+            let held = states
+                .outs
+                .get(&node.id())
+                .and_then(|c| c.get(&Location::Register(reg)));
+            let is_load = matches!(node.node(), RVInstructionNode::Load(_));
+            match held {
+                None if is_load => found.push((Rc::clone(&node), Origin::ReloadedWrongValue)),
+                None => found.push((Rc::clone(&node), Origin::Overwritten)),
+                Some(h) if !h.certain => found.push((Rc::clone(&node), Origin::MaybeOverwritten)),
+                Some(h) if !h.on_every_path => {
+                    // Keep looking for where the value was lost on the
+                    // other paths.
+                    found.push((Rc::clone(&node), Origin::RestoredOnSomePaths));
+                    for prev in cfg.get_prevs(&node) {
+                        if in_func.contains(&prev.id()) {
+                            work.push(Rc::clone(prev));
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+            continue;
+        }
+        for prev in cfg.get_prevs(&node) {
+            if in_func.contains(&prev.id()) {
+                work.push(Rc::clone(prev));
+            }
+        }
+    }
+    // Report the origins in program order.
+    found.sort_by_key(|(n, _)| n.range().start().raw_index());
+    found
+}
+
+/// Attach the possible origins of each register in `registers` to `builder`.
+fn with_origins(
+    mut builder: DiagnosticBuilder,
+    registers: &HashSet<RVRegister>,
+    origins_of: &HashMap<RVRegister, Vec<(Rc<CfgNode>, Origin)>>,
+) -> DiagnosticBuilder {
+    for reg in registers.iter().sorted() {
+        for (node, origin) in origins_of.get(reg).into_iter().flatten() {
+            let description = match origin {
+                Origin::Overwritten => format!("{reg} is overwritten here"),
+                Origin::ReloadedWrongValue => format!(
+                    "{reg} is reloaded here, but this stack slot does not hold its original value"
+                ),
+                Origin::MaybeOverwritten => {
+                    format!("{reg} may not get its original value back here")
+                }
+                Origin::RestoredOnSomePaths => {
+                    format!("{reg} is restored here on some paths only")
+                }
+            };
+            builder = builder.related(description, node.as_raw_token());
+        }
+    }
+    builder
 }
 
 fn register_list(registers: &HashSet<RVRegister>) -> String {
@@ -256,7 +364,7 @@ impl LintPass for CalleeSavedRegisterPass {
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         let registers_to_check = RVRegister::callee_saved_set();
         for func in cfg.get_all_functions() {
-            let mut states: HashMap<RVRegister, HashMap<Uuid, Copies>> = HashMap::new();
+            let mut states: HashMap<RVRegister, CopyStates> = HashMap::new();
             for exit in func.exits().iter() {
                 let mut definite = HashSet::new();
                 let mut some_path = HashSet::new();
@@ -274,17 +382,22 @@ impl LintPass for CalleeSavedRegisterPass {
                             // copies of the original value to tell how sure we are.
                             let copy = states
                                 .entry(reg)
-                                .or_insert_with(|| copies_in(cfg, func, reg))
+                                .or_insert_with(|| copy_states(cfg, func, reg))
+                                .ins
                                 .get(&exit.id())
                                 .and_then(|c| c.get(&Location::Register(reg)).copied());
-                            Some(match copy {
-                                None => NotRestored::Definitely,
+                            match copy {
+                                None => Some(NotRestored::Definitely),
                                 Some(Held {
                                     on_every_path: false,
                                     certain: true,
-                                }) => NotRestored::OnSomePath,
-                                Some(_) => NotRestored::Maybe,
-                            })
+                                }) => Some(NotRestored::OnSomePath),
+                                // Every path keeps the original value. The value
+                                // analysis lost it only because these instructions
+                                // are shared with another function.
+                                Some(Held::KNOWN) => None,
+                                Some(_) => Some(NotRestored::Maybe),
+                            }
                         }
                         _ => Some(NotRestored::Definitely),
                     };
@@ -295,47 +408,59 @@ impl LintPass for CalleeSavedRegisterPass {
                         None => false,
                     };
                 }
+                // Where each register that is not restored may have lost its
+                // original value.
+                let mut origins_of = HashMap::new();
+                for reg in definite.iter().chain(&some_path).chain(&maybe) {
+                    if reg.is_stack_pointer() {
+                        continue;
+                    }
+                    let state = states
+                        .entry(*reg)
+                        .or_insert_with(|| copy_states(cfg, func, *reg));
+                    origins_of.insert(*reg, origins(cfg, func, *reg, exit, state));
+                }
                 if !definite.is_empty() {
+                    let builder = DiagnosticBuilder::new(
+                        "callee-saved-register-not-restored",
+                        "Callee saved register is not restored",
+                    )
+                    .description(format!(
+                        "Registers {} is/are not restored",
+                        register_list(&definite)
+                    ))
+                    .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet);
                     errors.push(
-                        DiagnosticBuilder::new(
-                            "callee-saved-register-not-restored",
-                            "Callee saved register is not restored",
-                        )
-                        .description(format!(
-                            "Registers {} is/are not restored",
-                            register_list(&definite)
-                        ))
-                        .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
-                        .is_error_on(exit.as_ref()),
+                        with_origins(builder, &definite, &origins_of).is_error_on(exit.as_ref()),
                     );
                 }
                 if !some_path.is_empty() {
+                    let builder = DiagnosticBuilder::new(
+                        "callee-saved-register-not-restored-on-some-path",
+                        "Callee saved register is not restored on at least one path",
+                    )
+                    .description(format!(
+                        "Registers {} is/are overwritten and not restored on at least one \
+                         path to this return",
+                        register_list(&some_path)
+                    ))
+                    .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet);
                     errors.push(
-                        DiagnosticBuilder::new(
-                            "callee-saved-register-not-restored-on-some-path",
-                            "Callee saved register is not restored on at least one path",
-                        )
-                        .description(format!(
-                            "Registers {} is/are overwritten and not restored on at least one \
-                             path to this return",
-                            register_list(&some_path)
-                        ))
-                        .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
-                        .is_error_on(exit.as_ref()),
+                        with_origins(builder, &some_path, &origins_of).is_error_on(exit.as_ref()),
                     );
                 }
                 if !maybe.is_empty() {
+                    let builder = DiagnosticBuilder::new(
+                        "callee-saved-register-maybe-not-restored",
+                        "Callee saved register may not be restored",
+                    )
+                    .description(format!(
+                        "Registers {} is/are potentially not restored",
+                        register_list(&maybe)
+                    ))
+                    .with_certainty(DiagnosticCertainty::MightBeTrue);
                     errors.push(
-                        DiagnosticBuilder::new(
-                            "callee-saved-register-maybe-not-restored",
-                            "Callee saved register may not be restored",
-                        )
-                        .description(format!(
-                            "Registers {} is/are potentially not restored",
-                            register_list(&maybe)
-                        ))
-                        .with_certainty(DiagnosticCertainty::MightBeTrue)
-                        .is_warning_on(exit.as_ref()),
+                        with_origins(builder, &maybe, &origins_of).is_warning_on(exit.as_ref()),
                     );
                 }
             }

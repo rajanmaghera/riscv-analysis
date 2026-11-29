@@ -52,7 +52,25 @@
           "column": 7,
           "raw": 546
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/bad-func-recursive.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 20,
+              "column": 4,
+              "raw": 422
+            },
+            "end": {
+              "line": 20,
+              "column": 15,
+              "raw": 433
+            }
+          }
+        }
+      ]
     }
   ]
 }

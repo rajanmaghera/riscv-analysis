@@ -16,7 +16,25 @@
           "column": 7,
           "raw": 278
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 13,
+              "column": 4,
+              "raw": 256
+            },
+            "end": {
+              "line": 13,
+              "column": 18,
+              "raw": 270
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/callee-saved-levels.s",
@@ -34,7 +52,25 @@
           "column": 7,
           "raw": 434
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 19,
+              "column": 4,
+              "raw": 396
+            },
+            "end": {
+              "line": 19,
+              "column": 18,
+              "raw": 410
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/callee-saved-levels.s",
@@ -70,7 +106,41 @@
           "column": 7,
           "raw": 685
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 29,
+              "column": 4,
+              "raw": 628
+            },
+            "end": {
+              "line": 29,
+              "column": 14,
+              "raw": 638
+            }
+          }
+        },
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 is restored here on some paths only",
+          "range": {
+            "start": {
+              "line": 30,
+              "column": 4,
+              "raw": 643
+            },
+            "end": {
+              "line": 30,
+              "column": 18,
+              "raw": 657
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/callee-saved-levels.s",
@@ -88,7 +158,25 @@
           "column": 7,
           "raw": 794
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 36,
+              "column": 4,
+              "raw": 772
+            },
+            "end": {
+              "line": 36,
+              "column": 18,
+              "raw": 786
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/callee-saved-levels.s",
@@ -176,7 +264,25 @@
           "column": 7,
           "raw": 1038
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "s0 may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 46,
+              "column": 4,
+              "raw": 975
+            },
+            "end": {
+              "line": 46,
+              "column": 19,
+              "raw": 990
+            }
+          }
+        }
+      ]
     },
     {
       "file": "sample/callee-saved-levels.s",

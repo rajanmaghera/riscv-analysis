@@ -16,7 +16,25 @@
           "column": 7,
           "raw": 102
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/function-before-print-ecall.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 8,
+              "column": 4,
+              "raw": 73
+            },
+            "end": {
+              "line": 8,
+              "column": 12,
+              "raw": 81
+            }
+          }
+        }
+      ]
     }
   ]
 }

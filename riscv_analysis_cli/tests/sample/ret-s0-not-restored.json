@@ -16,7 +16,25 @@
           "column": 7,
           "raw": 66
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/ret-s0-not-restored.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 6,
+              "column": 4,
+              "raw": 50
+            },
+            "end": {
+              "line": 6,
+              "column": 12,
+              "raw": 58
+            }
+          }
+        }
+      ]
     }
   ]
 }

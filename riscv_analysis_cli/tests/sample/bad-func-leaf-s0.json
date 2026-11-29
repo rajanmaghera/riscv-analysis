@@ -34,7 +34,25 @@
           "column": 7,
           "raw": 436
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/bad-func-leaf-s0.s",
+          "description": "s0 is overwritten here",
+          "range": {
+            "start": {
+              "line": 19,
+              "column": 4,
+              "raw": 347
+            },
+            "end": {
+              "line": 19,
+              "column": 18,
+              "raw": 361
+            }
+          }
+        }
+      ]
     }
   ]
 }

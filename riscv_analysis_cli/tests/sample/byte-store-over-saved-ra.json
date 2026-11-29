@@ -16,7 +16,25 @@
           "column": 7,
           "raw": 150
         }
-      }
+      },
+      "related": [
+        {
+          "file": "sample/byte-store-over-saved-ra.s",
+          "description": "ra is reloaded here, but this stack slot does not hold its original value",
+          "range": {
+            "start": {
+              "line": 9,
+              "column": 4,
+              "raw": 109
+            },
+            "end": {
+              "line": 9,
+              "column": 17,
+              "raw": 122
+            }
+          }
+        }
+      ]
     }
   ]
 }
