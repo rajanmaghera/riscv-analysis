@@ -2,9 +2,9 @@
   "diagnostics": [
     {
       "file": "sample/byte-store-over-saved-ra.s",
-      "title": "Callee saved register is maybe not restored",
-      "description": "Registers ra is/are potentially not restored",
-      "level": "Warning",
+      "title": "Callee saved register is not restored",
+      "description": "Registers ra is/are not restored",
+      "level": "Error",
       "range": {
         "start": {
           "line": 11,

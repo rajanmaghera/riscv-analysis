@@ -2,7 +2,7 @@
   "diagnostics": [
     {
       "file": "sample/spill-below-sp-call.s",
-      "title": "Callee saved register is maybe not restored",
+      "title": "Callee saved register may not be restored",
       "description": "Registers ra is/are potentially not restored",
       "level": "Warning",
       "range": {

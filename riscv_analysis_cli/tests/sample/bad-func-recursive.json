@@ -38,9 +38,9 @@
     },
     {
       "file": "sample/bad-func-recursive.s",
-      "title": "Callee saved register is maybe not restored",
-      "description": "Registers s0 is/are potentially not restored",
-      "level": "Warning",
+      "title": "Callee saved register is not restored",
+      "description": "Registers s0 is/are not restored",
+      "level": "Error",
       "range": {
         "start": {
           "line": 25,

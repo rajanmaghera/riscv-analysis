@@ -303,3 +303,13 @@ fn store_into_caller_frame_is_reported() {
     let out = PathBuf::from("./sample/caller-frame-write.json");
     run_test(asm, out);
 }
+
+#[test]
+fn callee_saved_not_restored_levels() {
+    // A callee-saved register that is not restored is reported as not
+    // restored (every path), not restored on at least one path, or may not
+    // be restored (a load or a call may have kept the original value).
+    let asm = PathBuf::from("./sample/callee-saved-levels.s");
+    let out = PathBuf::from("./sample/callee-saved-levels.json");
+    run_test(asm, out);
+}

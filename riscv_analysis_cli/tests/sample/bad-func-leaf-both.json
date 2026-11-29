@@ -38,9 +38,9 @@
     },
     {
       "file": "sample/bad-func-leaf-both.s",
-      "title": "Callee saved register is maybe not restored",
-      "description": "Registers s0 is/are potentially not restored",
-      "level": "Warning",
+      "title": "Callee saved register is not restored on at least one path",
+      "description": "Registers s0 is/are overwritten and not restored on at least one path to this return",
+      "level": "Error",
       "range": {
         "start": {
           "line": 23,
