@@ -344,3 +344,13 @@ fn use_after_call_points_at_the_call() {
     let out = PathBuf::from("./sample/use-after-call-related.json");
     run_test(asm, out);
 }
+
+#[test]
+fn value_below_sp_read_after_call() {
+    // A value stored below sp and read after a call is reported at the
+    // read, with the store and the call attached. A store below sp that is
+    // not read after a call gets a hint.
+    let asm = PathBuf::from("./sample/stack-below-sp.s");
+    let out = PathBuf::from("./sample/stack-below-sp.json");
+    run_test(asm, out);
+}

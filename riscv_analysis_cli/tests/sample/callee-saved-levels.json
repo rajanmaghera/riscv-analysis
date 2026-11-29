@@ -110,6 +110,58 @@
     },
     {
       "file": "sample/callee-saved-levels.s",
+      "title": "Value below the stack pointer may be overwritten by a call",
+      "description": "This reads a value that was stored below sp, and a call made in between may have overwritten it. Allocate a frame (addi sp, sp, -N) before storing it.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 46,
+          "column": 4,
+          "raw": 975
+        },
+        "end": {
+          "line": 46,
+          "column": 19,
+          "raw": 990
+        }
+      },
+      "related": [
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "Stored below sp here",
+          "range": {
+            "start": {
+              "line": 43,
+              "column": 4,
+              "raw": 926
+            },
+            "end": {
+              "line": 43,
+              "column": 19,
+              "raw": 941
+            }
+          }
+        },
+        {
+          "file": "sample/callee-saved-levels.s",
+          "description": "This call may overwrite it",
+          "range": {
+            "start": {
+              "line": 45,
+              "column": 4,
+              "raw": 961
+            },
+            "end": {
+              "line": 45,
+              "column": 13,
+              "raw": 970
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/callee-saved-levels.s",
       "title": "Callee saved register may not be restored",
       "description": "Registers s0 is/are potentially not restored",
       "level": "Warning",

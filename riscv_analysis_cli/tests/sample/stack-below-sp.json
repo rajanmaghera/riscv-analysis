@@ -1,0 +1,92 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/stack-below-sp.s",
+      "title": "Value below the stack pointer may be overwritten by a call",
+      "description": "This reads a value that was stored below sp, and a call made in between may have overwritten it. Allocate a frame (addi sp, sp, -N) before storing it.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 16,
+          "column": 4,
+          "raw": 350
+        },
+        "end": {
+          "line": 16,
+          "column": 19,
+          "raw": 365
+        }
+      },
+      "related": [
+        {
+          "file": "sample/stack-below-sp.s",
+          "description": "Stored below sp here",
+          "range": {
+            "start": {
+              "line": 14,
+              "column": 4,
+              "raw": 316
+            },
+            "end": {
+              "line": 14,
+              "column": 19,
+              "raw": 331
+            }
+          }
+        },
+        {
+          "file": "sample/stack-below-sp.s",
+          "description": "This call may overwrite it",
+          "range": {
+            "start": {
+              "line": 15,
+              "column": 4,
+              "raw": 336
+            },
+            "end": {
+              "line": 15,
+              "column": 13,
+              "raw": 345
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/stack-below-sp.s",
+      "title": "Value stored below the stack pointer",
+      "description": "Memory below sp can be overwritten by any call. Allocate a frame (addi sp, sp, -N) before storing values on the stack.",
+      "level": "Hint",
+      "range": {
+        "start": {
+          "line": 24,
+          "column": 4,
+          "raw": 521
+        },
+        "end": {
+          "line": 24,
+          "column": 19,
+          "raw": 536
+        }
+      }
+    },
+    {
+      "file": "sample/stack-below-sp.s",
+      "title": "Value stored below the stack pointer",
+      "description": "Memory below sp can be overwritten by any call. Allocate a frame (addi sp, sp, -N) before storing values on the stack.",
+      "level": "Hint",
+      "range": {
+        "start": {
+          "line": 32,
+          "column": 4,
+          "raw": 697
+        },
+        "end": {
+          "line": 32,
+          "column": 19,
+          "raw": 712
+        }
+      }
+    }
+  ]
+}

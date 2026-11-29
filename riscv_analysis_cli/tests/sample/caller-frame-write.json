@@ -35,6 +35,24 @@
           "raw": 533
         }
       }
+    },
+    {
+      "file": "sample/caller-frame-write.s",
+      "title": "Value stored below the stack pointer",
+      "description": "Memory below sp can be overwritten by any call. Allocate a frame (addi sp, sp, -N) before storing values on the stack.",
+      "level": "Hint",
+      "range": {
+        "start": {
+          "line": 32,
+          "column": 4,
+          "raw": 614
+        },
+        "end": {
+          "line": 32,
+          "column": 19,
+          "raw": 629
+        }
+      }
     }
   ]
 }
