@@ -17,8 +17,10 @@ use std::path::PathBuf;
 use std::{collections::HashMap, str::FromStr};
 use uuid::Uuid;
 
+use riscv_analysis::lints::StackPass;
 #[cfg(feature = "analysis_debugger")]
 use riscv_analysis::passes::DiagnosticLocation;
+use riscv_analysis::passes::LintPass;
 use riscv_analysis::passes::Manager;
 
 use clap::{Args, Parser, Subcommand};
@@ -127,6 +129,10 @@ struct Lint {
     /// external function a more precise signature.
     #[clap(long)]
     undefined_calls_are_external: bool,
+    /// The alignment, in bytes, that sp must have at every call. The
+    /// RISC-V psABI requires 16.
+    #[clap(long, default_value_t = StackPass::DEFAULT_ALIGNMENT, value_parser = clap::value_parser!(i32).range(1..))]
+    stack_alignment: i32,
 }
 
 #[cfg(feature = "fixes")]
@@ -458,6 +464,9 @@ fn main() {
                     let mut errs = DiagnosticManager::new();
                     let mut manager = Manager::new();
                     manager.register_and_enable_built_in_passes();
+                    manager
+                        .register_pass(Box::new(StackPass::with_alignment(lint.stack_alignment)));
+                    manager.enable_pass(StackPass::new().get_pass_name());
                     manager.run_diagnostics(&full_cfg, &mut errs);
                     diags.extend(errs.iter().map(DiagnosticItem::from_displayable))
                 }

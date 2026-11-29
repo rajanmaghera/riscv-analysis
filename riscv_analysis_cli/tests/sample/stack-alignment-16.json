@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/stack-alignment.s",
+      "title": "Stack pointer is misaligned",
+      "description": "sp must move in multiples of 16 bytes before a call, but it has moved by -8 bytes",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 4,
+          "raw": 144
+        },
+        "end": {
+          "line": 9,
+          "column": 10,
+          "raw": 150
+        }
+      }
+    }
+  ]
+}

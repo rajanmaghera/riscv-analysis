@@ -313,3 +313,19 @@ fn callee_saved_not_restored_levels() {
     let out = PathBuf::from("./sample/callee-saved-levels.json");
     run_test(asm, out);
 }
+
+#[test]
+fn stack_alignment_defaults_to_4_bytes() {
+    // An 8-byte frame is accepted by default.
+    let asm = PathBuf::from("./sample/stack-alignment.s");
+    let out = PathBuf::from("./sample/stack-alignment.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn stack_alignment_can_be_set_to_16_bytes() {
+    // With --stack-alignment 16, the call in the 8-byte frame is misaligned.
+    let asm = PathBuf::from("./sample/stack-alignment.s");
+    let out = PathBuf::from("./sample/stack-alignment-16.json");
+    run_test_with_args(asm, out, &["--stack-alignment", "16"]);
+}

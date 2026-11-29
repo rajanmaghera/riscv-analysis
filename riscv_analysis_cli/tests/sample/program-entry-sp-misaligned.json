@@ -21,7 +21,7 @@
     {
       "file": "sample/program-entry-sp-misaligned.s",
       "title": "Stack pointer is misaligned",
-      "description": "",
+      "description": "sp must move in multiples of 4 bytes before a call, but it has moved by -2 bytes",
       "level": "Error",
       "range": {
         "start": {

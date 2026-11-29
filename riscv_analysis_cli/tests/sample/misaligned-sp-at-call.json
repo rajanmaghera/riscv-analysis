@@ -3,7 +3,7 @@
     {
       "file": "sample/misaligned-sp-at-call.s",
       "title": "Stack pointer is misaligned",
-      "description": "",
+      "description": "sp must move in multiples of 4 bytes before a call, but it has moved by -18 bytes",
       "level": "Error",
       "range": {
         "start": {
