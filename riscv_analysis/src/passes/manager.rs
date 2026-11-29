@@ -141,7 +141,7 @@ impl Manager {
 
     /// Run lint passes and generate diagnostics.
     pub fn run_diagnostics(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
-        for diag in self.passes.values() {
+        for diag in self.passes.values().filter(|p| p.enabled) {
             diag.pass.run(cfg, errors);
         }
     }
@@ -152,8 +152,56 @@ impl Manager {
     ) -> Result<DiagnosticManager, Box<CfgError>> {
         let mut errors = DiagnosticManager::new();
         let cfg = Self::gen_full_cfg(parser_output, None, program_entry)?;
-        let manager = Self::new();
+        let mut manager = Self::new();
+        manager.register_and_enable_built_in_passes();
         manager.run_diagnostics(&cfg, &mut errors);
         Ok(errors)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::RVStringParser;
+
+    #[test]
+    fn run_reports_lint_diagnostics() {
+        let input = "\
+            main:                      \n\
+                jal    f               \n\
+                addi   a7, zero, 10    \n\
+                ecall                  \n\
+            f:                         \n\
+                li     s0, 1           \n\
+                ret                    \n";
+        let parser_output = RVStringParser::parse_from_text(input);
+        assert_eq!(parser_output.errors.len(), 0);
+        let errors = Manager::run(&parser_output, &ProgramEntryType::FirstInstruction).unwrap();
+        assert!(errors
+            .iter()
+            .any(|e| e.get_title() == "Callee saved register is not restored"));
+    }
+
+    #[test]
+    fn disabled_pass_does_not_run() {
+        let input = "\
+            main:                      \n\
+                jal    f               \n\
+                addi   a7, zero, 10    \n\
+                ecall                  \n\
+            f:                         \n\
+                li     s0, 1           \n\
+                ret                    \n";
+        let parser_output = RVStringParser::parse_from_text(input);
+        let cfg = Manager::gen_full_cfg(&parser_output, None, &ProgramEntryType::FirstInstruction)
+            .unwrap();
+        let mut manager = Manager::new();
+        manager.register_and_enable_built_in_passes();
+        assert!(manager.disable_pass("callee-saved-register"));
+        let mut errors = DiagnosticManager::new();
+        manager.run_diagnostics(&cfg, &mut errors);
+        assert!(!errors
+            .iter()
+            .any(|e| e.get_title() == "Callee saved register is not restored"));
     }
 }
