@@ -294,3 +294,12 @@ fn misaligned_sp_in_program_entry_is_reported() {
     let out = PathBuf::from("./sample/program-entry-sp-misaligned.json");
     run_test(asm, out);
 }
+
+#[test]
+fn store_into_caller_frame_is_reported() {
+    // Stores at or above sp's value at the start of the function are
+    // reported; stores inside the function's own frame are not.
+    let asm = PathBuf::from("./sample/caller-frame-write.s");
+    let out = PathBuf::from("./sample/caller-frame-write.json");
+    run_test(asm, out);
+}

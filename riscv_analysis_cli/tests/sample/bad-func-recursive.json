@@ -20,6 +20,24 @@
     },
     {
       "file": "sample/bad-func-recursive.s",
+      "title": "Write into the caller's stack frame",
+      "description": "This store writes at offset 12 from sp's value at the start of the function, which is in the caller's stack frame. Allocate a frame first, for example with addi sp, sp, -16.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 19,
+          "column": 4,
+          "raw": 343
+        },
+        "end": {
+          "line": 19,
+          "column": 19,
+          "raw": 358
+        }
+      }
+    },
+    {
+      "file": "sample/bad-func-recursive.s",
       "title": "Callee saved register is maybe not restored",
       "description": "Registers s0 is/are potentially not restored",
       "level": "Warning",

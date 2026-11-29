@@ -30,3 +30,6 @@ pub use stack::*;
 
 mod save_to_zero;
 pub use save_to_zero::*;
+
+mod caller_frame_write;
+pub use caller_frame_write::*;
