@@ -15,14 +15,31 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 /// Wall time of each analysis phase, in the order the phases ran.
+///
+/// A disabled `PhaseTimings` (the default) runs the phases without reading the clock, so it
+/// also works where there is no clock, such as `wasm32-unknown-unknown` (the LSP), where
+/// `Instant::now` panics.
 #[derive(Clone, Debug, Default)]
 pub struct PhaseTimings {
+    enabled: bool,
     pub phases: Vec<(&'static str, Duration)>,
 }
 
 impl PhaseTimings {
-    /// Run `f` and record its wall time as phase `name`.
+    /// Timings that read the clock and record each phase.
+    #[must_use]
+    pub fn enabled() -> Self {
+        Self {
+            enabled: true,
+            phases: Vec::new(),
+        }
+    }
+
+    /// Run `f` and, if enabled, record its wall time as phase `name`.
     pub fn time<R>(&mut self, name: &'static str, f: impl FnOnce() -> R) -> R {
+        if !self.enabled {
+            return f();
+        }
         let start = Instant::now();
         let result = f();
         self.phases.push((name, start.elapsed()));

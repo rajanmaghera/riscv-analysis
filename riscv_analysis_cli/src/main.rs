@@ -384,7 +384,11 @@ fn main() {
         Commands::Lint(lint) => {
             Assumptions::without(lint.ablate.iter().copied()).set_current();
             let start = std::time::Instant::now();
-            let mut timings = PhaseTimings::default();
+            let mut timings = if lint.timings {
+                PhaseTimings::enabled()
+            } else {
+                PhaseTimings::default()
+            };
             let reader = IOFileReader::new();
             let cli_args_filename = Uuid::new_v4();
             let program_entry_type =
