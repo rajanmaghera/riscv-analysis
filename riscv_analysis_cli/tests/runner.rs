@@ -608,3 +608,20 @@ fn fix_verify_lists_refused_functions() {
         .iter()
         .all(|t| t["kind"] == "unchanged"));
 }
+
+#[test]
+fn fix_only_flagged_leaves_correct_functions_alone() {
+    let output = rva_bin()
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
+        .args([
+            "fix",
+            "--verify",
+            "--only-flagged",
+            "./sample/fix-multiple-returns.fixed.s",
+        ])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The already-fixed file has nothing flagged, so nothing is changed.
+    assert_eq!(report["fixed_functions"], serde_json::json!([]));
+}

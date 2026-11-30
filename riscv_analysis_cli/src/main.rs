@@ -183,6 +183,11 @@ struct Fix {
     /// none). The fixed file is then written only with -o or --in-place.
     #[clap(long)]
     verify: bool,
+    /// Only fix functions with a "callee saved register is not restored" diagnostic (any
+    /// certainty). Without it, every function that writes a callee-saved register is fixed,
+    /// even one that already saves and restores it.
+    #[clap(long)]
+    only_flagged: bool,
     #[command(flatten)]
     analysis: AnalysisArgs,
 }
@@ -456,6 +461,16 @@ fn run_fix(fix: Fix) -> i32 {
         .get_text(base)
         .expect("base file was read");
 
+    let flagged: HashSet<String> = keyed_findings(&before)
+        .into_iter()
+        .filter(|(key, _)| key.family == "callee-saved-register-not-restored")
+        .flat_map(|(key, _)| {
+            key.function
+                .split(',')
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
     let mut functions: Vec<_> = cfg.get_all_functions().collect();
     functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
     let mut found = HashSet::new();
@@ -469,11 +484,14 @@ fn run_fix(fix: Fix) -> i32 {
             continue;
         }
         found.extend(names);
+        if fix.only_flagged && !flagged.contains(&function_name(func)) {
+            continue;
+        }
         let edits = match fix_stack(cfg, func) {
             Ok(edits) => edits,
             Err(reason) => {
                 eprintln!("rva fix: not fixing {}: {reason}", func.name());
-                refused.push((func.name().to_string(), reason.to_string()));
+                refused.push((function_name(func), reason.to_string()));
                 status = 1;
                 continue;
             }
@@ -484,14 +502,11 @@ fn run_fix(fix: Fix) -> i32 {
                 func.name(),
                 fix.path.display()
             );
-            refused.push((
-                func.name().to_string(),
-                "it is in an included file".to_string(),
-            ));
+            refused.push((function_name(func), "it is in an included file".to_string()));
             continue;
         }
         if !edits.is_empty() {
-            fixed_functions.push(func.name().to_string());
+            fixed_functions.push(function_name(func));
         }
         manipulations.extend(edits);
     }
@@ -535,6 +550,13 @@ struct FindingKey {
     subject: String,
 }
 
+/// A function's labels, sorted, so the name is the same in every run.
+fn function_name(func: &riscv_analysis::cfg::Function) -> String {
+    let mut labels: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
+    labels.sort();
+    labels.join("+")
+}
+
 /// The diagnostic code, with the certainty variants of one check folded together.
 fn family(code: &str) -> String {
     if code.starts_with("callee-saved-register-") && code.contains("not-restored") {
@@ -552,11 +574,8 @@ fn keyed_findings(analysis: &Analysis) -> Vec<(FindingKey, bool)> {
     let mut functions_at: HashMap<(Uuid, usize), String> = HashMap::new();
     if let Some(cfg) = &analysis.cfg {
         for node in cfg.iter_source() {
-            let mut names: Vec<String> = node
-                .functions()
-                .iter()
-                .map(|f| f.name().to_string())
-                .collect();
+            let mut names: Vec<String> =
+                node.functions().iter().map(|f| function_name(f)).collect();
             names.sort();
             let rv = node.node();
             functions_at.insert(
