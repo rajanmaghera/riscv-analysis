@@ -12,6 +12,23 @@ use crate::{
     },
 };
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+/// Wall time of each analysis phase, in the order the phases ran.
+#[derive(Clone, Debug, Default)]
+pub struct PhaseTimings {
+    pub phases: Vec<(&'static str, Duration)>,
+}
+
+impl PhaseTimings {
+    /// Run `f` and record its wall time as phase `name`.
+    pub fn time<R>(&mut self, name: &'static str, f: impl FnOnce() -> R) -> R {
+        let start = Instant::now();
+        let result = f();
+        self.phases.push((name, start.elapsed()));
+        result
+    }
+}
 
 #[derive(Default)]
 pub struct DebugInfo {
@@ -47,25 +64,50 @@ impl Manager {
         external_functions: Option<HashSet<(With<LabelString>, RegisterSet, RegisterSet)>>,
         program_entry: &ProgramEntryType,
     ) -> Result<Cfg, Box<CfgError>> {
+        Self::gen_full_cfg_timed(
+            parser_output,
+            external_functions,
+            program_entry,
+            &mut PhaseTimings::default(),
+        )
+    }
+
+    /// `gen_full_cfg`, recording the wall time of each phase in `timings`: building the
+    /// CFG (`cfg`), finding functions (`functions`), value analysis (`values`) and liveness
+    /// (`liveness`). Value analysis also re-runs function markup when it finds new edges.
+    pub fn gen_full_cfg_timed(
+        parser_output: &RVParserOutput,
+        external_functions: Option<HashSet<(With<LabelString>, RegisterSet, RegisterSet)>>,
+        program_entry: &ProgramEntryType,
+        timings: &mut PhaseTimings,
+    ) -> Result<Cfg, Box<CfgError>> {
         // Combine interrupt call names and input function call names
         let predefined = parser_output.extra_labels.clone();
-        let mut cfg = Cfg::new(
-            parser_output.clone(),
-            Some(&predefined),
-            &external_functions,
-            program_entry,
-        )?;
-        NodeDirectionPass::run(&mut cfg)?;
-        FunctionMarkupPass::run(&mut cfg)?;
-        AvailableValuePass::run(&mut cfg)?;
-        FunctionMarkupPass::update_exits(&cfg);
-        LivenessPass::inject_return_registers_into_function(
-            &mut cfg,
-            external_functions
-                .into_iter()
-                .flat_map(std::iter::IntoIterator::into_iter),
-        );
-        LivenessPass::run(&mut cfg)?;
+        let mut cfg = timings.time("cfg", || -> Result<Cfg, Box<CfgError>> {
+            let mut cfg = Cfg::new(
+                parser_output.clone(),
+                Some(&predefined),
+                &external_functions,
+                program_entry,
+            )?;
+            NodeDirectionPass::run(&mut cfg)?;
+            Ok(cfg)
+        })?;
+        timings.time("functions", || FunctionMarkupPass::run(&mut cfg))?;
+        timings.time("values", || -> Result<(), Box<CfgError>> {
+            AvailableValuePass::run(&mut cfg)?;
+            FunctionMarkupPass::update_exits(&cfg);
+            Ok(())
+        })?;
+        timings.time("liveness", || {
+            LivenessPass::inject_return_registers_into_function(
+                &mut cfg,
+                external_functions
+                    .into_iter()
+                    .flat_map(std::iter::IntoIterator::into_iter),
+            );
+            LivenessPass::run(&mut cfg)
+        })?;
         Ok(cfg)
     }
 
