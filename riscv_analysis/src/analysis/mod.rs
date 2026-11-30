@@ -1,3 +1,5 @@
+pub mod assumptions;
+
 mod liveness;
 pub use liveness::*;
 

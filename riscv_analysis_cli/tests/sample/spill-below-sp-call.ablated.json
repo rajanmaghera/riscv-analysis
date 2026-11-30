@@ -1,0 +1,74 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/spill-below-sp-call.s",
+      "title": "Value below the stack pointer may be overwritten by a call",
+      "description": "This reads a value that was stored below sp, and a call made in between may have overwritten it. Allocate a frame (addi sp, sp, -N) before storing it.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 4,
+          "raw": 81
+        },
+        "end": {
+          "line": 8,
+          "column": 17,
+          "raw": 94
+        }
+      },
+      "related": [
+        {
+          "file": "sample/spill-below-sp-call.s",
+          "description": "Stored below sp here",
+          "range": {
+            "start": {
+              "line": 6,
+              "column": 4,
+              "raw": 50
+            },
+            "end": {
+              "line": 6,
+              "column": 17,
+              "raw": 63
+            }
+          }
+        },
+        {
+          "file": "sample/spill-below-sp-call.s",
+          "description": "This call may overwrite it",
+          "range": {
+            "start": {
+              "line": 7,
+              "column": 4,
+              "raw": 68
+            },
+            "end": {
+              "line": 7,
+              "column": 12,
+              "raw": 76
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/spill-below-sp-call.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 12,
+          "column": 9,
+          "raw": 119
+        },
+        "end": {
+          "line": 12,
+          "column": 11,
+          "raw": 121
+        }
+      }
+    }
+  ]
+}

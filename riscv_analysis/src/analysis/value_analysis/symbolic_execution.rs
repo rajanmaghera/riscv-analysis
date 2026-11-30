@@ -1,3 +1,4 @@
+use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{LocValueMap, Location, MemoryRangeMap, Value};
 use crate::cfg::MathOp;
 use crate::parser::{FloatKind, RVInst, RVInstructionNode, StoreType};
@@ -128,7 +129,9 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             let value = map.get(&Location::Register(*store.rs2.get()));
             match (address, store.imm.value()) {
                 (Value::Unknown, _) | (_, None) => {
-                    map.join_memory_range_into_stack(i32::MIN..i32::MAX, value);
+                    if assumed(Assumption::UnknownStoreClobbersStack) {
+                        map.join_memory_range_into_stack(i32::MIN..i32::MAX, value);
+                    }
                 }
                 (Value::InitialStackPointer(x), Some(imm)) => {
                     let offset = x + imm;
@@ -192,7 +195,12 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
                 let address = map.get(&Location::Register(*rs1.get()));
                 match (address, imm.value()) {
                     (Value::Unknown, _) | (_, None) => {
-                        map.join_memory_range_into_stack(i32::MIN..i32::MAX, Value::UnknownConst);
+                        if assumed(Assumption::UnknownStoreClobbersStack) {
+                            map.join_memory_range_into_stack(
+                                i32::MIN..i32::MAX,
+                                Value::UnknownConst,
+                            );
+                        }
                     }
                     (Value::InitialStackPointer(x), Some(imm)) => {
                         let offset = x + imm;

@@ -381,3 +381,44 @@ fn ra_saved_at_unaligned_offset_is_restored() {
     let out = PathBuf::from("./sample/unaligned-frame-restore.json");
     run_test(asm, out);
 }
+
+#[test]
+fn unknown_store_clobbers_stack() {
+    // A store through an address the analysis cannot follow may overwrite
+    // the saved s0, so the restore is not trusted.
+    let asm = PathBuf::from("./sample/unknown-store-clobbers-stack.s");
+    let out = PathBuf::from("./sample/unknown-store-clobbers-stack.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn ablate_unknown_store_clobbers_stack() {
+    // With the assumption off, the saved s0 survives the unknown store.
+    let asm = PathBuf::from("./sample/unknown-store-clobbers-stack.s");
+    let out = PathBuf::from("./sample/unknown-store-clobbers-stack.ablated.json");
+    run_test_with_args(asm, out, &["--ablate", "unknown-store-clobbers-stack"]);
+}
+
+#[test]
+fn ablate_call_clobbers_below_sp() {
+    // With the assumption off, the spill below sp survives the call.
+    let asm = PathBuf::from("./sample/spill-below-sp-call.s");
+    let out = PathBuf::from("./sample/spill-below-sp-call.ablated.json");
+    run_test_with_args(asm, out, &["--ablate", "call-clobbers-below-sp"]);
+}
+
+#[test]
+fn ablate_indirect_call_is_call() {
+    // With the assumption off, jalr ra is not a call, so t1 is not clobbered.
+    let asm = PathBuf::from("./sample/indirect-call.s");
+    let out = PathBuf::from("./sample/indirect-call.ablated.json");
+    run_test_with_args(asm, out, &["--ablate", "indirect-call-is-call"]);
+}
+
+#[test]
+fn ablate_indirect_jump_reads_arguments() {
+    // With the assumption off, a0 set before `jr t0` is an unused value.
+    let asm = PathBuf::from("./sample/indirect-tail-call.s");
+    let out = PathBuf::from("./sample/indirect-tail-call.ablated.json");
+    run_test_with_args(asm, out, &["--ablate", "indirect-jump-reads-arguments"]);
+}
