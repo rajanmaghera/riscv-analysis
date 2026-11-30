@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/unknown-store-clobbers-stack.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 12,
+          "column": 12,
+          "raw": 307
+        },
+        "end": {
+          "line": 12,
+          "column": 14,
+          "raw": 309
+        }
+      }
+    }
+  ]
+}
