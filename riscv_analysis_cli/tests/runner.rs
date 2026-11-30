@@ -78,6 +78,34 @@ fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
     assert!(output_eq(actual, expected));
 }
 
+/// Run `rva fix` on `asm` and compare its output with the `expected` file.
+fn run_fix_test(asm: PathBuf, expected: PathBuf, args: &[&str]) {
+    let dir = PathBuf::from("tests/");
+    let _ = env::set_current_dir(dir);
+
+    let mut bin = rva_bin();
+    let cmd = bin.arg("fix").arg(asm).args(args);
+    let out = cmd.output().unwrap();
+    let actual = String::from_utf8(out.stdout).unwrap();
+    let expected = fs::read_to_string(expected).unwrap();
+    assert_eq!(actual, expected);
+}
+
+/// Run `rva fix` on `asm`, check that it refuses with `message` and leaves
+/// the program unchanged.
+fn run_fix_refusal_test(asm: PathBuf, message: &str) {
+    let dir = PathBuf::from("tests/");
+    let _ = env::set_current_dir(dir);
+
+    let mut bin = rva_bin();
+    let out = bin.arg("fix").arg(&asm).output().unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains(message), "{stderr}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout, fs::read_to_string(asm).unwrap());
+}
+
 #[test]
 fn no_args() {
     let mut cmd = rva_bin();
@@ -449,4 +477,84 @@ fn timings_are_printed_as_json_on_stderr() {
             "missing phase {phase}: {stderr}"
         );
     }
+}
+
+#[test]
+fn fix_restores_before_every_return() {
+    let asm = PathBuf::from("./sample/fix-multiple-returns.s");
+    let fixed = PathBuf::from("./sample/fix-multiple-returns.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_multiple_returns_restore_callee_saved_registers() {
+    let asm = PathBuf::from("./sample/fix-multiple-returns.fixed.s");
+    let out = PathBuf::from("./sample/fix-multiple-returns.fixed.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn fix_uses_aligned_frame_and_skips_functions_with_nothing_to_save() {
+    let asm = PathBuf::from("./sample/fix-frame-size.s");
+    let fixed = PathBuf::from("./sample/fix-frame-size.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_frame_size_sample_has_no_callee_saved_errors() {
+    let asm = PathBuf::from("./sample/fix-frame-size.fixed.s");
+    let out = PathBuf::from("./sample/fix-frame-size.fixed.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn fix_goes_after_labels_on_the_same_line() {
+    let asm = PathBuf::from("./sample/fix-label-same-line.s");
+    let fixed = PathBuf::from("./sample/fix-label-same-line.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_label_same_line_sample_restores_on_every_path() {
+    let asm = PathBuf::from("./sample/fix-label-same-line.fixed.s");
+    let out = PathBuf::from("./sample/fix-label-same-line.fixed.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn fix_moves_jumps_to_the_entry_after_the_saves() {
+    let asm = PathBuf::from("./sample/fix-entry-loop.s");
+    let fixed = PathBuf::from("./sample/fix-entry-loop.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
+fn fixed_entry_loop_sample_restores_callee_saved_registers() {
+    let asm = PathBuf::from("./sample/fix-entry-loop.fixed.s");
+    let out = PathBuf::from("./sample/fix-entry-loop.fixed.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn fix_refuses_when_sp_is_not_restored() {
+    run_fix_refusal_test(
+        PathBuf::from("./sample/fix-refuse-unbalanced-sp.s"),
+        "not fixing grow: sp at the return on line 10 is not the same as at the entry",
+    );
+}
+
+#[test]
+fn fix_refuses_when_a_return_is_shared() {
+    run_fix_refusal_test(
+        PathBuf::from("./sample/fix-refuse-shared-return.s"),
+        "not fixing outer: the return on line 15 is also part of another function",
+    );
+}
+
+#[test]
+fn fix_refuses_when_the_caller_frame_is_accessed() {
+    run_fix_refusal_test(
+        PathBuf::from("./sample/fix-refuse-stack-argument.s"),
+        "not fixing first: line 12 accesses the stack at or above sp at the entry",
+    );
 }
