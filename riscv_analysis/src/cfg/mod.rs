@@ -1,4 +1,5 @@
 mod graph;
+mod self_jumps;
 pub use graph::*;
 
 mod ops;

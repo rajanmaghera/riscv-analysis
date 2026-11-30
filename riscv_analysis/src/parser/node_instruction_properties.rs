@@ -68,7 +68,9 @@ impl InstructionProperties for RVInstructionNode {
 
     fn calls_to(&self) -> Option<LabelStringToken> {
         match self {
-            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X1 => Some(x.name.clone()),
+            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X1 && !x.as_jump => {
+                Some(x.name.clone())
+            }
             _ => None,
         }
     }
@@ -98,7 +100,9 @@ impl InstructionProperties for RVInstructionNode {
 
     fn jumps_to(&self) -> Option<LabelStringToken> {
         match self {
-            RVInstructionNode::JumpLink(x) if x.rd != RVRegister::X1 => Some(x.name.clone()),
+            RVInstructionNode::JumpLink(x) if x.rd != RVRegister::X1 || x.as_jump => {
+                Some(x.name.clone())
+            }
             RVInstructionNode::Branch(x) => Some(x.name.clone()),
             _ => None,
         }
@@ -145,7 +149,7 @@ impl InstructionProperties for RVInstructionNode {
 
     fn is_unconditional_jump(&self) -> bool {
         match self {
-            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X0 => true,
+            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X0 || x.as_jump => true,
             RVInstructionNode::JumpLinkR(x) if x.rd == RVRegister::X0 => true,
             RVInstructionNode::Branch(x) => {
                 x.rs1 == RVRegister::X0
@@ -160,7 +164,9 @@ impl InstructionProperties for RVInstructionNode {
 
     fn is_some_jump_to_label(&self) -> Option<LabelStringToken> {
         match self {
-            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X0 => Some(x.name.clone()),
+            RVInstructionNode::JumpLink(x) if x.rd == RVRegister::X0 || x.as_jump => {
+                Some(x.name.clone())
+            }
             RVInstructionNode::Branch(x) => Some(x.name.clone()),
             _ => None,
         }

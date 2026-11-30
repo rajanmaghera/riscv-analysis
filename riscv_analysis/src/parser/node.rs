@@ -177,6 +177,7 @@ impl RVInstructionNode {
             inst,
             rd,
             name,
+            as_jump: false,
             key: Uuid::new_v4(),
             token,
             segment,

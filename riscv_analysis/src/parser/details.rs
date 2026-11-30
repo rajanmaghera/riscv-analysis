@@ -66,6 +66,11 @@ pub struct JumpLink {
     pub inst: With<JumpLinkType>,
     pub rd: With<RVRegister>,
     pub name: LabelStringToken,
+    /// A `jal ra` back into the function it is in (for example a loop written
+    /// `jal loop`). It still writes ra, but it is a jump: its target is not a
+    /// function and it does not fall through. Set by the CFG builder.
+    #[serde(default)]
+    pub as_jump: bool,
     #[serde(skip)]
     pub key: Uuid,
     #[serde(skip, default = "empty_token")]

@@ -112,13 +112,19 @@ impl BaseCfgGen for Vec<RVInstructionNode> {
 }
 impl Cfg {
     pub fn new(
-        parser_output: RVParserOutput,
+        mut parser_output: RVParserOutput,
         predefined_call_names: Option<&HashSet<LabelStringToken>>,
         external_functions: &Option<HashSet<(LabelStringToken, RegisterSet, RegisterSet)>>,
         program_entry: &ProgramEntryType,
     ) -> Result<Cfg, Box<CfgError>> {
         let mut labels = HashMap::new();
         let mut nodes = Vec::new();
+
+        super::self_jumps::mark_jumps_into_own_function(
+            &mut parser_output.nodes,
+            predefined_call_names,
+            program_entry,
+        );
 
         let mut defined_labels = parser_output.all_defined_labels;
         if let Some(new_set) = &external_functions {
