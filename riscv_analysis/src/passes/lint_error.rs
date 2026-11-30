@@ -42,6 +42,11 @@ pub trait IsSomeDisplayableDiagnostic: DiagnosticLocation {
 
     fn get_error_code(&self) -> &'static str;
 
+    /// How sure the analysis is that this diagnostic is a real problem.
+    fn get_certainty(&self) -> super::DiagnosticCertainty {
+        super::DiagnosticCertainty::Unknown
+    }
+
     /// Related information to this error, as owned items.
     fn related_items(&self) -> Vec<super::RelatedDiagnosticItem> {
         self.get_related_information()

@@ -4,7 +4,7 @@ use printer::*;
 mod pretty_print_options;
 
 use riscv_analysis::fix::{apply_manipulations, fix_stack};
-use riscv_analysis::passes::DiagnosticItem;
+use riscv_analysis::passes::{DiagnosticCertainty, DiagnosticItem};
 use riscv_analysis::{parser::RVFileParser, passes::DiagnosticManager};
 use std::collections::HashSet;
 use std::io::Write;
@@ -116,6 +116,17 @@ struct Lint {
     /// Display errors from all files
     #[clap(long)]
     all_files: bool,
+    #[command(flatten)]
+    analysis: AnalysisArgs,
+    /// Print the wall time of each phase (parse, cfg, functions, values, liveness, lints,
+    /// total) in microseconds, as one JSON object on standard error.
+    #[clap(long)]
+    timings: bool,
+}
+
+/// Options that change what the analysis reports, shared by `lint` and `fix`.
+#[derive(Args, Clone)]
+struct AnalysisArgs {
     /// Inject functions and their argument and return registers
     #[clap(long, value_delimiter = ';', num_args = 1.., value_name = "FUNCTION_DEF")]
     function_names: Option<Vec<FunctionDef>>,
@@ -141,10 +152,6 @@ struct Lint {
     /// indirect-jump-reads-arguments.
     #[clap(long, value_delimiter = ',', value_name = "ASSUMPTION", value_parser = parse_assumption)]
     ablate: Vec<Assumption>,
-    /// Print the wall time of each phase (parse, cfg, functions, values, liveness, lints,
-    /// total) in microseconds, as one JSON object on standard error.
-    #[clap(long)]
-    timings: bool,
 }
 
 fn parse_assumption(name: &str) -> Result<Assumption, String> {
@@ -171,6 +178,13 @@ struct Fix {
     /// Overwrite the input file with the fixed version
     #[clap(long)]
     in_place: bool,
+    /// Lint the fixed file too, and print how each diagnostic changed, as JSON: one entry per
+    /// (check, function, register), with its certainty before and after (definite, maybe or
+    /// none). The fixed file is then written only with -o or --in-place.
+    #[clap(long)]
+    verify: bool,
+    #[command(flatten)]
+    analysis: AnalysisArgs,
 }
 
 #[cfg(feature = "analysis_debugger")]
@@ -261,39 +275,193 @@ impl FileReader for IOFileReader {
     }
 }
 
-fn run_fix(fix: Fix) -> i32 {
-    let mut parser = RVFileParser::new(IOFileReader::new());
-    let parsed = match parser.parse_from_file(
-        fix.path.to_str().expect("unable to convert path to string"),
-        false,
+/// A lint diagnostic, with what `fix --verify` needs to match it across versions.
+struct Finding {
+    code: &'static str,
+    definite: bool,
+    file: Uuid,
+    line: usize,
+    /// The diagnostic's text, e.g. the register it is about.
+    text: String,
+    description: String,
+}
+
+/// The result of analysing one file.
+struct Analysis {
+    parser: RVFileParser<IOFileReader>,
+    /// Every diagnostic: parse errors, a CFG error, or the lint diagnostics.
+    diags: Vec<DiagnosticItem>,
+    /// The lint diagnostics alone.
+    findings: Vec<Finding>,
+    /// Whether the file parsed without errors.
+    parsed_cleanly: bool,
+    cfg: Option<riscv_analysis::cfg::Cfg>,
+}
+
+/// Parse, analyse and lint `path` with `args`.
+fn analyze(path: &std::path::Path, args: &AnalysisArgs, timings: &mut PhaseTimings) -> Analysis {
+    Assumptions::without(args.ablate.iter().copied()).set_current();
+    let reader = IOFileReader::new();
+    let cli_args_filename = Uuid::new_v4();
+    let program_entry_type = match (args.no_program_entry_at_start, &args.program_entry_label) {
+        (_, Some(label)) => ProgramEntryType::LookForLabel(With::new(
+            LabelString::new(label.clone()),
+            RVToken::new(
+                TokenType::Label(label.clone()),
+                label.clone(),
+                Range::new(
+                    Position::new(0, 0, 0),
+                    Position::new(0, label.len(), label.len()),
+                ),
+                cli_args_filename,
+            ),
+        )),
+        (false, None) => ProgramEntryType::FirstInstruction,
+        (true, None) => ProgramEntryType::None,
+    };
+    let mut parser = RVFileParser::new(reader);
+
+    let mut diags = Vec::new();
+    let parsed = timings
+        .time("parse", || {
+            parser.parse_from_file(
+                path.to_str().expect("unable to convert path to string"),
+                false,
+            )
+        })
+        .expect("unable to read file");
+    diags.extend(parsed.errors.iter().cloned().map(DiagnosticItem::from));
+
+    let named_functions: HashSet<String> = args
+        .function_names
+        .iter()
+        .flatten()
+        .map(|item| item.name.clone())
+        .collect();
+    let mut seen_call_targets = HashSet::new();
+    let undefined_call_targets: Vec<_> = if args.undefined_calls_are_external {
+        parsed
+            .nodes
+            .iter()
+            .filter_map(InstructionProperties::calls_to)
+            .filter(|label| {
+                !parsed.all_defined_labels.contains(label)
+                    && !named_functions.contains(label.get().as_str())
+            })
+            .filter(|label| seen_call_targets.insert(label.get().as_str().to_string()))
+            .map(|label| {
+                (
+                    label,
+                    RVRegister::argument_set(),
+                    [RVRegister::X10, RVRegister::X11].into_iter().collect(),
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let function_names = match (
+        args.function_names.clone(),
+        undefined_call_targets.is_empty(),
     ) {
-        Ok(parsed) => parsed,
+        (None, true) => None,
+        (names, _) => Some(names.unwrap_or_default()),
+    };
+
+    let mut findings = Vec::new();
+    let cfg = match Manager::gen_full_cfg_timed(
+        &parsed,
+        function_names.map(|x| {
+            x.into_iter()
+                .map(|item| {
+                    (
+                        With::new(
+                            LabelString::new(item.name.clone()),
+                            RVToken::new(
+                                TokenType::Label(item.name.clone()),
+                                item.name.clone(),
+                                Range::new(
+                                    Position::new(0, 0, 0),
+                                    Position::new(0, item.name.len(), item.name.len()),
+                                ),
+                                cli_args_filename,
+                            ),
+                        ),
+                        item.arg_registers.into_iter().collect(),
+                        item.ret_registers.into_iter().collect(),
+                    )
+                })
+                .chain(undefined_call_targets)
+                .collect()
+        }),
+        &program_entry_type,
+        timings,
+    ) {
+        Ok(full_cfg) => {
+            let mut errs = DiagnosticManager::new();
+            let mut manager = Manager::new();
+            manager.register_and_enable_built_in_passes();
+            manager.register_pass(Box::new(StackPass::with_alignment(args.stack_alignment)));
+            manager.enable_pass(StackPass::new().get_pass_name());
+            timings.time("lints", || manager.run_diagnostics(&full_cfg, &mut errs));
+            diags.extend(errs.iter().map(DiagnosticItem::from_displayable));
+            findings.extend(errs.iter().map(|d| Finding {
+                code: d.get_error_code(),
+                definite: d.get_certainty() != DiagnosticCertainty::MightBeTrue,
+                file: d.file(),
+                line: d.range().start().zero_idx_line(),
+                text: d.raw_text(),
+                description: d.get_long_description(),
+            }));
+            Some(full_cfg)
+        }
         Err(err) => {
-            eprintln!("rva fix: unable to read {}: {err:?}", fix.path.display());
-            return 2;
+            diags.push(DiagnosticItem::from(*err));
+            None
         }
     };
-    if !parsed.errors.is_empty() {
+    Analysis {
+        parser,
+        diags,
+        findings,
+        parsed_cleanly: parsed.errors.is_empty(),
+        cfg,
+    }
+}
+
+fn run_fix(fix: Fix) -> i32 {
+    let before = analyze(&fix.path, &fix.analysis, &mut PhaseTimings::default());
+    if !before.parsed_cleanly {
         eprintln!(
             "rva fix: {} has parse errors; run `rva lint` first",
             fix.path.display()
         );
         return 2;
     }
-    let cfg = match Manager::gen_full_cfg(&parsed, None, &ProgramEntryType::FirstInstruction) {
-        Ok(cfg) => cfg,
-        Err(err) => {
-            eprintln!("rva fix: {err}");
-            return 2;
-        }
+    let Some(cfg) = &before.cfg else {
+        eprintln!(
+            "rva fix: {} could not be analysed; run `rva lint` first",
+            fix.path.display()
+        );
+        return 2;
     };
-    let base = parser.reader.get_base_file().expect("base file was read");
-    let source = parser.reader.get_text(base).expect("base file was read");
+    let base = before
+        .parser
+        .reader
+        .get_base_file()
+        .expect("base file was read");
+    let source = before
+        .parser
+        .reader
+        .get_text(base)
+        .expect("base file was read");
 
     let mut functions: Vec<_> = cfg.get_all_functions().collect();
     functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
     let mut found = HashSet::new();
     let mut manipulations = Vec::new();
+    let mut fixed_functions = Vec::new();
+    let mut refused = Vec::new();
     let mut status = 0;
     for func in functions {
         let names: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
@@ -301,10 +469,11 @@ fn run_fix(fix: Fix) -> i32 {
             continue;
         }
         found.extend(names);
-        let edits = match fix_stack(&cfg, func) {
+        let edits = match fix_stack(cfg, func) {
             Ok(edits) => edits,
             Err(reason) => {
                 eprintln!("rva fix: not fixing {}: {reason}", func.name());
+                refused.push((func.name().to_string(), reason.to_string()));
                 status = 1;
                 continue;
             }
@@ -315,7 +484,14 @@ fn run_fix(fix: Fix) -> i32 {
                 func.name(),
                 fix.path.display()
             );
+            refused.push((
+                func.name().to_string(),
+                "it is in an included file".to_string(),
+            ));
             continue;
+        }
+        if !edits.is_empty() {
+            fixed_functions.push(func.name().to_string());
         }
         manipulations.extend(edits);
     }
@@ -327,16 +503,173 @@ fn run_fix(fix: Fix) -> i32 {
     }
 
     let fixed = apply_manipulations(&source, &manipulations);
-    let written = match (fix.in_place, &fix.output) {
-        (true, _) => std::fs::write(&fix.path, fixed),
-        (false, Some(output)) => std::fs::write(output, fixed),
-        (false, None) => std::io::stdout().write_all(fixed.as_bytes()),
+    let written = match (fix.in_place, &fix.output, fix.verify) {
+        (true, _, _) => std::fs::write(&fix.path, &fixed),
+        (false, Some(output), _) => std::fs::write(output, &fixed),
+        (false, None, false) => std::io::stdout().write_all(fixed.as_bytes()),
+        (false, None, true) => Ok(()),
     };
     if let Err(err) = written {
         eprintln!("rva fix: unable to write output: {err}");
         return 2;
     }
+
+    if fix.verify {
+        match verify(&fix, &before, &fixed, &fixed_functions, &refused) {
+            Ok(report) => println!("{}", serde_json::to_string_pretty(&report).unwrap()),
+            Err(err) => {
+                eprintln!("rva fix --verify: {err}");
+                return 2;
+            }
+        }
+    }
     status
+}
+
+/// What `fix --verify` compares: one register (or other subject) of one kind of diagnostic in
+/// one function. Lines are left out, since the fix moves them.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct FindingKey {
+    family: String,
+    function: String,
+    subject: String,
+}
+
+/// The diagnostic code, with the certainty variants of one check folded together.
+fn family(code: &str) -> String {
+    if code.starts_with("callee-saved-register-") && code.contains("not-restored") {
+        "callee-saved-register-not-restored".to_string()
+    } else if code == "stack-pointer-maybe-invalid" {
+        "stack-pointer-invalid".to_string()
+    } else {
+        code.to_string()
+    }
+}
+
+/// Each finding of an analysis as (key, definite). A "not restored" diagnostic names several
+/// registers in its description; it becomes one key per register.
+fn keyed_findings(analysis: &Analysis) -> Vec<(FindingKey, bool)> {
+    let mut functions_at: HashMap<(Uuid, usize), String> = HashMap::new();
+    if let Some(cfg) = &analysis.cfg {
+        for node in cfg.iter_source() {
+            let mut names: Vec<String> = node
+                .functions()
+                .iter()
+                .map(|f| f.name().to_string())
+                .collect();
+            names.sort();
+            let rv = node.node();
+            functions_at.insert(
+                (rv.file(), rv.range().start().zero_idx_line()),
+                names.join(","),
+            );
+        }
+    }
+    let mut out = Vec::new();
+    for finding in &analysis.findings {
+        let function = functions_at
+            .get(&(finding.file, finding.line))
+            .cloned()
+            .unwrap_or_default();
+        let family = family(finding.code);
+        let subjects: Vec<String> = match finding
+            .description
+            .strip_prefix("Registers ")
+            .and_then(|rest| rest.split_once(" is/are"))
+        {
+            Some((list, _)) if family == "callee-saved-register-not-restored" => {
+                list.split(", ").map(str::to_string).collect()
+            }
+            _ => vec![finding.text.clone()],
+        };
+        for subject in subjects {
+            out.push((
+                FindingKey {
+                    family: family.clone(),
+                    function: function.clone(),
+                    subject,
+                },
+                finding.definite,
+            ));
+        }
+    }
+    out
+}
+
+fn certainty_name(definite: Option<bool>) -> &'static str {
+    match definite {
+        Some(true) => "definite",
+        Some(false) => "maybe",
+        None => "none",
+    }
+}
+
+/// Lint the fixed text, and compare its diagnostics with the original's.
+fn verify(
+    fix: &Fix,
+    before: &Analysis,
+    fixed: &str,
+    fixed_functions: &[String],
+    refused: &[(String, String)],
+) -> Result<serde_json::Value, String> {
+    // Write the fixed copy next to the original, so the files it includes are found.
+    let name = fix
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("fix.s");
+    let copy = fix
+        .path
+        .with_file_name(format!(".{name}.rva-fix-{}.s", std::process::id()));
+    std::fs::write(&copy, fixed).map_err(|e| format!("unable to write {}: {e}", copy.display()))?;
+    let after = analyze(&copy, &fix.analysis, &mut PhaseTimings::default());
+    let _ = std::fs::remove_file(&copy);
+
+    // The strongest certainty of each key, before and after.
+    let strongest = |items: Vec<(FindingKey, bool)>| {
+        let mut map: HashMap<FindingKey, bool> = HashMap::new();
+        for (key, definite) in items {
+            let entry = map.entry(key).or_insert(definite);
+            *entry |= definite;
+        }
+        map
+    };
+    let old = strongest(keyed_findings(before));
+    let new = strongest(keyed_findings(&after));
+    let mut keys: Vec<&FindingKey> = old.keys().chain(new.keys()).collect();
+    keys.sort();
+    keys.dedup();
+
+    let mut totals: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut transitions = Vec::new();
+    for key in keys {
+        let (b, a) = (old.get(key).copied(), new.get(key).copied());
+        let kind = match (b, a) {
+            (None, Some(_)) => "new".to_string(),
+            (b, a) if b == a => "unchanged".to_string(),
+            (b, a) => format!("{}->{}", certainty_name(b), certainty_name(a)),
+        };
+        *totals.entry(kind.clone()).or_default() += 1;
+        transitions.push(serde_json::json!({
+            "family": key.family,
+            "function": key.function,
+            "subject": key.subject,
+            "before": certainty_name(b),
+            "after": certainty_name(a),
+            "kind": kind,
+        }));
+    }
+    Ok(serde_json::json!({
+        "file": fix.path.display().to_string(),
+        "fixed_functions": fixed_functions,
+        "refused": refused
+            .iter()
+            .map(|(f, r)| serde_json::json!({"function": f, "reason": r}))
+            .collect::<Vec<_>>(),
+        "after_parsed_cleanly": after.parsed_cleanly,
+        "totals": totals,
+        "transitions": transitions,
+    }))
 }
 
 fn main() {
@@ -344,129 +677,27 @@ fn main() {
     match args.command {
         Commands::Fix(fix) => std::process::exit(run_fix(fix)),
         Commands::Lint(lint) => {
-            Assumptions::without(lint.ablate.iter().copied()).set_current();
             let start = std::time::Instant::now();
             let mut timings = if lint.timings {
                 PhaseTimings::enabled()
             } else {
                 PhaseTimings::default()
             };
-            let reader = IOFileReader::new();
-            let cli_args_filename = Uuid::new_v4();
-            let program_entry_type =
-                match (lint.no_program_entry_at_start, lint.program_entry_label) {
-                    (_, Some(label)) => ProgramEntryType::LookForLabel(With::new(
-                        LabelString::new(label.clone()),
-                        RVToken::new(
-                            TokenType::Label(label.clone()),
-                            label.clone(),
-                            Range::new(
-                                Position::new(0, 0, 0),
-                                Position::new(0, label.len(), label.len()),
-                            ),
-                            cli_args_filename,
-                        ),
-                    )),
-                    (false, None) => ProgramEntryType::FirstInstruction,
-                    (true, None) => ProgramEntryType::None,
-                };
-            let mut parser = RVFileParser::new(reader);
-
-            let mut diags = Vec::new();
-            let parsed = timings
-                .time("parse", || {
-                    parser.parse_from_file(
-                        lint.path
-                            .to_str()
-                            .expect("unable to convert path to string"),
-                        false,
-                    )
-                })
-                .expect("unable to read file");
-            diags.extend(parsed.errors.iter().cloned().map(DiagnosticItem::from));
-
-            let named_functions: HashSet<String> = lint
-                .function_names
-                .iter()
-                .flatten()
-                .map(|item| item.name.clone())
-                .collect();
-            let mut seen_call_targets = HashSet::new();
-            let undefined_call_targets: Vec<_> = if lint.undefined_calls_are_external {
-                parsed
-                    .nodes
-                    .iter()
-                    .filter_map(InstructionProperties::calls_to)
-                    .filter(|label| {
-                        !parsed.all_defined_labels.contains(label)
-                            && !named_functions.contains(label.get().as_str())
-                    })
-                    .filter(|label| seen_call_targets.insert(label.get().as_str().to_string()))
-                    .map(|label| {
-                        (
-                            label,
-                            RVRegister::argument_set(),
-                            [RVRegister::X10, RVRegister::X11].into_iter().collect(),
-                        )
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let function_names = match (lint.function_names, undefined_call_targets.is_empty()) {
-                (None, true) => None,
-                (names, _) => Some(names.unwrap_or_default()),
-            };
-
-            match Manager::gen_full_cfg_timed(
-                &parsed,
-                function_names.map(|x| {
-                    x.into_iter()
-                        .map(|item| {
-                            (
-                                With::new(
-                                    LabelString::new(item.name.clone()),
-                                    RVToken::new(
-                                        TokenType::Label(item.name.clone()),
-                                        item.name.clone(),
-                                        Range::new(
-                                            Position::new(0, 0, 0),
-                                            Position::new(0, item.name.len(), item.name.len()),
-                                        ),
-                                        cli_args_filename,
-                                    ),
-                                ),
-                                item.arg_registers.into_iter().collect(),
-                                item.ret_registers.into_iter().collect(),
-                            )
-                        })
-                        .chain(undefined_call_targets)
-                        .collect()
-                }),
-                &program_entry_type,
-                &mut timings,
-            ) {
-                Ok(full_cfg) => {
-                    // if debug, print out the cfg
-                    if lint.yaml {
-                        let wrapped = riscv_analysis::cfg::CfgWrapper::from(&full_cfg);
-                        println!("{}", serde_yaml::to_string(&wrapped).unwrap());
-                    } else if lint.debug {
-                        println!("{}", full_cfg);
-                    }
-                    let mut errs = DiagnosticManager::new();
-                    let mut manager = Manager::new();
-                    manager.register_and_enable_built_in_passes();
-                    manager
-                        .register_pass(Box::new(StackPass::with_alignment(lint.stack_alignment)));
-                    manager.enable_pass(StackPass::new().get_pass_name());
-                    timings.time("lints", || manager.run_diagnostics(&full_cfg, &mut errs));
-                    diags.extend(errs.iter().map(DiagnosticItem::from_displayable))
+            let Analysis {
+                parser,
+                mut diags,
+                cfg,
+                ..
+            } = analyze(&lint.path, &lint.analysis, &mut timings);
+            if let Some(full_cfg) = &cfg {
+                // if debug, print out the cfg
+                if lint.yaml {
+                    let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
+                    println!("{}", serde_yaml::to_string(&wrapped).unwrap());
+                } else if lint.debug {
+                    println!("{}", full_cfg);
                 }
-                Err(err) => {
-                    diags.push(DiagnosticItem::from(*err));
-                }
-            };
+            }
 
             if lint.timings {
                 let mut fields: Vec<String> = timings
