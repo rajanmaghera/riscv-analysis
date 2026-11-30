@@ -90,4 +90,16 @@ mod test {
         assert_eq!(parser_output.errors.len(), 0);
         assert_eq!(parser_output.nodes.len(), 1);
     }
+
+    #[test]
+    fn can_emit_error_on_unexpected_character() {
+        for text in [
+            "add x1, x10, x11 ?\nadd x1, x10, x11\n",
+            "/* c */\nadd x1, x10, x11\n",
+            "add x1, x10, x11 \u{e9}\n",
+        ] {
+            let parser_output = RVStringParser::parse_from_text(text);
+            assert!(!parser_output.errors.is_empty(), "{text:?}");
+        }
+    }
 }
