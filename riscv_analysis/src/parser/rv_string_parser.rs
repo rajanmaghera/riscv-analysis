@@ -73,4 +73,21 @@ mod test {
         assert_eq!(parser_output.errors.len(), 1);
         matches!(&parser_output.errors[0], ParseError::FileNotFound(_));
     }
+
+    #[test]
+    fn can_parse_data_values_before_a_blank_line() {
+        let parser_output = RVStringParser::parse_from_text(
+            ".data\nx:\n.word 0\n\n.byte 1, 2\n\n.text\nadd x1, x10, x11\n",
+        );
+        assert_eq!(parser_output.errors.len(), 0);
+        assert_eq!(parser_output.nodes.len(), 1);
+    }
+
+    #[test]
+    fn can_parse_data_values_on_continuation_lines() {
+        let parser_output =
+            RVStringParser::parse_from_text(".data\n.word 1, 2\n3, 4\n.text\nadd x1, x10, x11\n");
+        assert_eq!(parser_output.errors.len(), 0);
+        assert_eq!(parser_output.nodes.len(), 1);
+    }
 }
