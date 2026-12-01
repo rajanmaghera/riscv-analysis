@@ -632,3 +632,19 @@ fn writes_to_zero_register_are_not_unused_values() {
     let out = PathBuf::from("./sample/zero-register-writes.json");
     run_test(asm, out);
 }
+
+#[test]
+fn result_registers_default_to_a0_through_a7() {
+    // a2 is a result by default, so reading it after the call is fine.
+    let asm = PathBuf::from("./sample/result-registers.s");
+    let out = PathBuf::from("./sample/result-registers.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn result_registers_can_be_a0_and_a1() {
+    // With --result-registers a0-a1, a2 is clobbered by the call.
+    let asm = PathBuf::from("./sample/result-registers.s");
+    let out = PathBuf::from("./sample/result-registers-a0-a1.json");
+    run_test_with_args(asm, out, &["--result-registers", "a0-a1"]);
+}

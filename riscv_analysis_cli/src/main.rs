@@ -156,6 +156,10 @@ struct AnalysisArgs {
     /// indirect-jump-reads-arguments.
     #[clap(long, value_delimiter = ',', value_name = "ASSUMPTION", value_parser = parse_assumption)]
     ablate: Vec<Assumption>,
+    /// Which registers hold function results: a0-a7 (the default)
+    /// or a0-a1 (the RISC-V psABI).
+    #[clap(long, value_name = "SET", default_value = "a0-a7", value_parser = ["a0-a7", "a0-a1"])]
+    result_registers: String,
 }
 
 fn parse_assumption(name: &str) -> Result<Assumption, String> {
@@ -310,6 +314,7 @@ struct Analysis {
 /// Parse, analyse and lint `path` with `args`.
 fn analyze(path: &std::path::Path, args: &AnalysisArgs, timings: &mut PhaseTimings) -> Analysis {
     Assumptions::without(args.ablate.iter().copied()).set_current();
+    riscv_analysis::parser::set_psabi_results(args.result_registers == "a0-a1");
     let reader = IOFileReader::new();
     let cli_args_filename = Uuid::new_v4();
     let program_entry_type = match (args.no_program_entry_at_start, &args.program_entry_label) {
