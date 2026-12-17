@@ -437,6 +437,11 @@ impl RVParser {
         }
     }
 
+    /// Consume the next token without adding it to the current raw token.
+    fn skip_token(&mut self) -> Result<RVToken, LexError> {
+        self.lexer.next().ok_or(LexError::UnexpectedEOF)?
+    }
+
     fn peek_any(&mut self) -> Result<RVToken, LexError> {
         self.lexer.peek().ok_or(LexError::UnexpectedEOF)?
     }
@@ -1299,18 +1304,16 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                         | DirectiveToken::Float
                         | DirectiveToken::Word
                         | DirectiveToken::Half => {
-                            // keep looping through values until immediate or nl is
-                            // not found
-                            let mut values = Vec::new();
+                            // Skip the values, which may continue on the following
+                            // lines, until a token that is not a value or a newline.
+                            // They are skipped without extending the directive's raw
+                            // token, which must stay on one line.
                             loop {
                                 let next = parser.peek_any()?;
-                                if let TokenType::Newline = next.token_type() {
-                                    // consume newline
-                                    parser.get_any()?;
-                                } else if let Ok(imm) = next.as_imm() {
-                                    // try to get immediate
-                                    parser.get_any()?;
-                                    values.push(imm);
+                                if matches!(next.token_type(), TokenType::Newline)
+                                    || next.as_imm().is_ok()
+                                {
+                                    parser.skip_token()?;
                                 } else {
                                     break;
                                 }

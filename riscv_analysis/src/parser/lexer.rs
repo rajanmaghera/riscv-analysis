@@ -650,7 +650,22 @@ impl Iterator for RVLexer {
                     symbol_str.push(current);
                     self.consume_char();
                 }
-                assert!(!symbol_str.is_empty());
+
+                // A character that cannot start any token (for example `?`, `*`
+                // or a non-ASCII letter): report it and move past it.
+                if symbol_str.is_empty() {
+                    if let Some(current) = self.current() {
+                        self.consume_char();
+                        let end = self.get_pos();
+                        return Some(Err(LexError::UnexpectedToken(Box::new(RVToken::new(
+                            TokenType::Symbol(current.to_string()),
+                            current.to_string(),
+                            Range::new(start, end),
+                            self.source_id,
+                        )))));
+                    }
+                    return None;
+                }
 
                 // If the next char is ':', this is a label
                 if self.current() == Some(':') {

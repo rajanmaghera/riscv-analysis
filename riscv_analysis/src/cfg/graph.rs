@@ -277,6 +277,9 @@ impl Cfg {
         item: RVRegister,
     ) -> Vec<RegisterToken> {
         self.first_usage_ranges(node, item, false)
+            .into_iter()
+            .map(|(_, reg)| reg)
+            .collect()
     }
 
     /// Find the first reads of `item` starting at `node` itself. Use this
@@ -288,6 +291,19 @@ impl Cfg {
         item: RVRegister,
     ) -> Vec<RegisterToken> {
         self.first_usage_ranges(node, item, true)
+            .into_iter()
+            .map(|(_, reg)| reg)
+            .collect()
+    }
+
+    /// Like `error_ranges_for_first_usage_from`, but also return the node
+    /// that makes each read.
+    pub fn first_usages_from(
+        &self,
+        node: &Rc<CfgNode>,
+        item: RVRegister,
+    ) -> Vec<(Rc<CfgNode>, RegisterToken)> {
+        self.first_usage_ranges(node, item, true)
     }
 
     fn first_usage_ranges(
@@ -295,13 +311,13 @@ impl Cfg {
         node: &Rc<CfgNode>,
         item: RVRegister,
         include_start: bool,
-    ) -> Vec<RegisterToken> {
+    ) -> Vec<(Rc<CfgNode>, RegisterToken)> {
         let mut queue = VecDeque::new();
         let mut ranges = Vec::new();
 
         if include_start && node.gen_reg().contains(&item) {
             if let Some(reg) = node.reads_from().into_iter().find(|reg| *reg == item) {
-                ranges.push(reg);
+                ranges.push((Rc::clone(node), reg));
             }
             return ranges;
         }
@@ -333,7 +349,7 @@ impl Cfg {
                     }
                 }
                 if let Some(reg) = it {
-                    ranges.push(reg);
+                    ranges.push((Rc::clone(&next), reg));
                     break;
                 }
                 break;

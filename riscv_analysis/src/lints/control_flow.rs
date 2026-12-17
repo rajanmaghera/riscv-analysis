@@ -37,11 +37,23 @@ impl LintPass for ControlFlowPass {
                     // If the previous nodes set is not empty
                     // Note: this also accounts for functions being at the beginning
                     // of a program, as the ProgEntry node will be the previous node
+                    // A function at the program entry is only an error when
+                    // the program also calls it: then execution falls into
+                    // it without a call. A function that nothing calls, such
+                    // as a compiled `main`, is the program's own entry.
                     if node.is_program_entry() {
-                        errors.push(LintError::FirstInstructionIsFunction(
-                            node.node().clone(),
-                            Rc::clone(function),
-                        ));
+                        let called = cfg.iter_source().any(|other| {
+                            other.calls_to().is_some_and(|name| {
+                                cfg.get_function(&name)
+                                    .is_some_and(|callee| Rc::ptr_eq(callee, function))
+                            })
+                        });
+                        if called {
+                            errors.push(LintError::FirstInstructionIsFunction(
+                                node.node().clone(),
+                                Rc::clone(function),
+                            ));
+                        }
                         continue;
                     }
                     for prev_node in cfg.get_prevs(node.as_ref()) {
@@ -85,6 +97,28 @@ mod tests {
         let cfg = Manager::gen_full_cfg(&parser_output, None, &ProgramEntryType::FirstInstruction)
             .unwrap();
         ControlFlowPass::new().run_single_pass_along_cfg(&cfg)
+    }
+
+    #[test]
+    fn uncalled_function_on_first_line() {
+        // A compiled `main` is a function at the program entry, but
+        // nothing in the program calls it.
+        let input = "\
+            main:                      \n\
+                addi   sp, sp, -16     \n\
+                sw     ra, 12(sp)      \n\
+                jal    fn_a            \n\
+                lw     ra, 12(sp)      \n\
+                addi   sp, sp, 16      \n\
+                ret                    \n\
+            fn_a:                      \n\
+                addi   a0, a0, 1       \n\
+                ret                    \n";
+
+        let lints = run_pass(input);
+        assert!(lints
+            .iter()
+            .all(|l| l.get_error_code() != "first-instruction-is-function"));
     }
 
     #[test]
