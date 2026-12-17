@@ -54,9 +54,29 @@ impl LintPass for CallerFrameWritePass {
             let Some((base, Some(imm), width)) = store else {
                 continue;
             };
-            let Value::InitialStackPointer(x) = node.real_val_in().get(&Location::Register(base))
-            else {
-                continue;
+            let x = match node.real_val_in().get(&Location::Register(base)) {
+                Value::InitialStackPointer(x) => x,
+                // The address may be built from sp, but its offset is not known (sp
+                // was lost, or a stack address was combined with an unknown value):
+                // the store may land in the caller's frame.
+                Value::Unknown => {
+                    errors.push(
+                        DiagnosticBuilder::new(
+                            "caller-frame-maybe-write",
+                            "Store may write into the caller's stack frame",
+                        )
+                        .description(
+                            "This store's address may be derived from sp, but its offset from \
+                             sp's value at the start of the function is not known, so it may \
+                             write into the caller's stack frame."
+                                .to_string(),
+                        )
+                        .with_certainty(DiagnosticCertainty::MightBeTrue)
+                        .is_warning_on(node.as_ref()),
+                    );
+                    continue;
+                }
+                _ => continue,
             };
             let offset = x + imm;
             // The bytes written are offset..offset + width, relative to the
