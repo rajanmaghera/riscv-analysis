@@ -70,6 +70,10 @@ impl IsSomeDisplayableDiagnostic for SimpleDisplayedDiagnostic {
         self.code_name
     }
 
+    fn get_certainty(&self) -> DiagnosticCertainty {
+        self.certainty
+    }
+
     fn get_long_description(&self) -> String {
         self.long_description.clone().unwrap_or_default()
     }
@@ -88,6 +92,7 @@ impl IsSomeDisplayableDiagnostic for SimpleDisplayedDiagnostic {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiagnosticCertainty {
     /// This diagnostic is emitted with 100% certainty
     IsTrue,

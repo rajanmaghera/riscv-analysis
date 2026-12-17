@@ -558,3 +558,70 @@ fn fix_refuses_when_the_caller_frame_is_accessed() {
         "not fixing first: line 12 accesses the stack at or above sp at the entry",
     );
 }
+
+fn fix_verify(asm: &str) -> (serde_json::Value, std::process::ExitStatus) {
+    let output = rva_bin()
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
+        .args(["fix", "--verify", asm])
+        .output()
+        .unwrap();
+    (
+        serde_json::from_slice(&output.stdout).unwrap(),
+        output.status,
+    )
+}
+
+#[test]
+fn fix_verify_reports_the_fixed_diagnostic() {
+    // pick overwrites s1 and returns in two places; the fix restores it on both.
+    let (report, status) = fix_verify("./sample/fix-multiple-returns.s");
+    assert!(status.success());
+    assert_eq!(report["fixed_functions"], serde_json::json!(["pick"]));
+    assert_eq!(report["totals"], serde_json::json!({"definite->none": 1}));
+    let t = &report["transitions"][0];
+    assert_eq!(t["family"], "callee-saved-register-not-restored");
+    assert_eq!(t["function"], "pick");
+    assert_eq!(t["subject"], "s1");
+    // The fixed copy is not left behind.
+    let leftovers = fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sample"))
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("rva-fix-")
+        })
+        .count();
+    assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn fix_verify_lists_refused_functions() {
+    let (report, status) = fix_verify("./sample/fix-refuse-unbalanced-sp.s");
+    assert_eq!(status.code(), Some(1));
+    assert_eq!(report["fixed_functions"], serde_json::json!([]));
+    assert_eq!(report["refused"][0]["function"], "grow");
+    assert!(report["transitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["kind"] == "unchanged"));
+}
+
+#[test]
+fn fix_only_flagged_leaves_correct_functions_alone() {
+    let output = rva_bin()
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
+        .args([
+            "fix",
+            "--verify",
+            "--only-flagged",
+            "./sample/fix-multiple-returns.fixed.s",
+        ])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The already-fixed file has nothing flagged, so nothing is changed.
+    assert_eq!(report["fixed_functions"], serde_json::json!([]));
+}
