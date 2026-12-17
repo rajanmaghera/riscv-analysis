@@ -22,7 +22,7 @@ use riscv_analysis::lints::StackPass;
 #[cfg(feature = "analysis_debugger")]
 use riscv_analysis::passes::DiagnosticLocation;
 use riscv_analysis::passes::LintPass;
-use riscv_analysis::passes::Manager;
+use riscv_analysis::passes::{Manager, PhaseTimings};
 
 use clap::{Args, Parser, Subcommand};
 use riscv_analysis::parser::{
@@ -140,6 +140,10 @@ struct Lint {
     /// indirect-jump-reads-arguments.
     #[clap(long, value_delimiter = ',', value_name = "ASSUMPTION", value_parser = parse_assumption)]
     ablate: Vec<Assumption>,
+    /// Print the wall time of each phase (parse, cfg, functions, values, liveness, lints,
+    /// total) in microseconds, as one JSON object on standard error.
+    #[clap(long)]
+    timings: bool,
 }
 
 fn parse_assumption(name: &str) -> Result<Assumption, String> {
@@ -379,6 +383,12 @@ fn main() {
     match args.command {
         Commands::Lint(lint) => {
             Assumptions::without(lint.ablate.iter().copied()).set_current();
+            let start = std::time::Instant::now();
+            let mut timings = if lint.timings {
+                PhaseTimings::enabled()
+            } else {
+                PhaseTimings::default()
+            };
             let reader = IOFileReader::new();
             let cli_args_filename = Uuid::new_v4();
             let program_entry_type =
@@ -401,13 +411,15 @@ fn main() {
             let mut parser = RVFileParser::new(reader);
 
             let mut diags = Vec::new();
-            let parsed = parser
-                .parse_from_file(
-                    lint.path
-                        .to_str()
-                        .expect("unable to convert path to string"),
-                    false,
-                )
+            let parsed = timings
+                .time("parse", || {
+                    parser.parse_from_file(
+                        lint.path
+                            .to_str()
+                            .expect("unable to convert path to string"),
+                        false,
+                    )
+                })
                 .expect("unable to read file");
             diags.extend(parsed.errors.iter().cloned().map(DiagnosticItem::from));
 
@@ -444,7 +456,7 @@ fn main() {
                 (names, _) => Some(names.unwrap_or_default()),
             };
 
-            match Manager::gen_full_cfg(
+            match Manager::gen_full_cfg_timed(
                 &parsed,
                 function_names.map(|x| {
                     x.into_iter()
@@ -470,6 +482,7 @@ fn main() {
                         .collect()
                 }),
                 &program_entry_type,
+                &mut timings,
             ) {
                 Ok(full_cfg) => {
                     // if debug, print out the cfg
@@ -485,13 +498,23 @@ fn main() {
                     manager
                         .register_pass(Box::new(StackPass::with_alignment(lint.stack_alignment)));
                     manager.enable_pass(StackPass::new().get_pass_name());
-                    manager.run_diagnostics(&full_cfg, &mut errs);
+                    timings.time("lints", || manager.run_diagnostics(&full_cfg, &mut errs));
                     diags.extend(errs.iter().map(DiagnosticItem::from_displayable))
                 }
                 Err(err) => {
                     diags.push(DiagnosticItem::from(*err));
                 }
             };
+
+            if lint.timings {
+                let mut fields: Vec<String> = timings
+                    .phases
+                    .iter()
+                    .map(|(name, d)| format!("\"{name}\": {}", d.as_micros()))
+                    .collect();
+                fields.push(format!("\"total\": {}", start.elapsed().as_micros()));
+                eprintln!("{{\"timings_us\": {{{}}}}}", fields.join(", "));
+            }
 
             if !lint.no_output {
                 diags.sort();

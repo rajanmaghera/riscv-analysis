@@ -422,3 +422,31 @@ fn ablate_indirect_jump_reads_arguments() {
     let out = PathBuf::from("./sample/indirect-tail-call.ablated.json");
     run_test_with_args(asm, out, &["--ablate", "indirect-jump-reads-arguments"]);
 }
+
+#[test]
+fn timings_are_printed_as_json_on_stderr() {
+    let mut bin = rva_bin();
+    let output = bin
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
+        .args(["lint", "--json", "--timings", "./sample/indirect-call.s"])
+        .output()
+        .unwrap();
+    // stdout is still the normal JSON output
+    let _: TestCase = serde_json::from_slice(&output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let timings: serde_json::Value = serde_json::from_str(stderr.trim()).unwrap();
+    for phase in [
+        "parse",
+        "cfg",
+        "functions",
+        "values",
+        "liveness",
+        "lints",
+        "total",
+    ] {
+        assert!(
+            timings["timings_us"][phase].is_u64(),
+            "missing phase {phase}: {stderr}"
+        );
+    }
+}
