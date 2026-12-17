@@ -6,6 +6,22 @@ use RVRegister::{
 
 use super::HasRegisterSets;
 
+thread_local! {
+    static PSABI_RESULTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether only a0-a1 hold function results (the psABI), instead of a0-a7 (the default).
+/// Per thread, like the assumptions: `rva lint` sets it once per file.
+#[must_use]
+pub fn psabi_results() -> bool {
+    PSABI_RESULTS.with(std::cell::Cell::get)
+}
+
+/// Set whether only a0-a1 hold function results.
+pub fn set_psabi_results(on: bool) {
+    PSABI_RESULTS.with(|c| c.set(on));
+}
+
 trait AsSet {
     fn set(self) -> RegisterSet;
 }
@@ -30,7 +46,11 @@ impl HasRegisterSets for RVRegister {
     }
 
     fn return_set() -> RegisterSet {
-        Self::argument_set()
+        if psabi_results() {
+            [X10, X11].set()
+        } else {
+            Self::argument_set()
+        }
     }
 
     fn all_writable_set() -> RegisterSet {

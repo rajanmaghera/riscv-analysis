@@ -64,6 +64,7 @@ mod node_has_identity;
 mod node_instruction_properties;
 
 mod register_has_register_set;
+pub use register_has_register_set::{psabi_results, set_psabi_results};
 mod register_register_properties;
 
 mod position;
