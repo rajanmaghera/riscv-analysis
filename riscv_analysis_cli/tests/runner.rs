@@ -625,3 +625,10 @@ fn fix_only_flagged_leaves_correct_functions_alone() {
     // The already-fixed file has nothing flagged, so nothing is changed.
     assert_eq!(report["fixed_functions"], serde_json::json!([]));
 }
+
+#[test]
+fn writes_to_zero_register_are_not_unused_values() {
+    let asm = PathBuf::from("./sample/zero-register-writes.s");
+    let out = PathBuf::from("./sample/zero-register-writes.json");
+    run_test(asm, out);
+}
