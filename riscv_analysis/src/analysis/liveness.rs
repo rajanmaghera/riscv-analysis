@@ -1,4 +1,5 @@
 use super::HasGenKillInfo;
+use crate::analysis::assumptions::{assumed, Assumption};
 use crate::cfg::{Cfg, RegisterSet};
 use crate::parser::LabelStringToken;
 use crate::{
@@ -69,7 +70,8 @@ impl GenerationPass for LivenessPass {
                         | (node.live_out() - RVRegister::caller_saved_set() - node.kill_reg())
                         | node.gen_reg();
                     changed |= node.set_live_in(live_in);
-                } else if node.is_indirect_jump() {
+                } else if node.is_indirect_jump() && assumed(Assumption::IndirectJumpReadsArguments)
+                {
                     // Unknown target (e.g. indirect tail call): assume the argument
                     // registers are read there.
                     let live_in = RVRegister::argument_set()

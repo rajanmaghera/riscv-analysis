@@ -1,3 +1,4 @@
+use crate::analysis::assumptions::{assumed, Assumption};
 use crate::cfg::Segment;
 use crate::parser::node::RVInstructionNode;
 use std::collections::HashSet;
@@ -74,7 +75,9 @@ impl InstructionProperties for RVInstructionNode {
 
     fn is_indirect_call(&self) -> bool {
         match self {
-            RVInstructionNode::JumpLinkR(x) => x.rd == RVRegister::X1,
+            RVInstructionNode::JumpLinkR(x) => {
+                x.rd == RVRegister::X1 && assumed(Assumption::IndirectCallIsCall)
+            }
             _ => false,
         }
     }

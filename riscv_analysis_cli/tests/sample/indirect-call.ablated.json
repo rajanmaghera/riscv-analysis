@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/indirect-call.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 19,
+          "column": 9,
+          "raw": 236
+        },
+        "end": {
+          "line": 19,
+          "column": 11,
+          "raw": 238
+        }
+      }
+    }
+  ]
+}

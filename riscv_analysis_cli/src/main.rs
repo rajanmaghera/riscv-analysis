@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::{collections::HashMap, str::FromStr};
 use uuid::Uuid;
 
+use riscv_analysis::analysis::assumptions::{Assumption, Assumptions};
 use riscv_analysis::lints::StackPass;
 #[cfg(feature = "analysis_debugger")]
 use riscv_analysis::passes::DiagnosticLocation;
@@ -133,6 +134,22 @@ struct Lint {
     /// RISC-V psABI requires 16.
     #[clap(long, default_value_t = StackPass::DEFAULT_ALIGNMENT, value_parser = clap::value_parser!(i32).range(1..))]
     stack_alignment: i32,
+    /// Turn off an assumption the analysis makes about code it cannot see, to measure
+    /// what it contributes. Repeat it, or separate names with commas. One of:
+    /// call-clobbers-below-sp, unknown-store-clobbers-stack, indirect-call-is-call,
+    /// indirect-jump-reads-arguments.
+    #[clap(long, value_delimiter = ',', value_name = "ASSUMPTION", value_parser = parse_assumption)]
+    ablate: Vec<Assumption>,
+}
+
+fn parse_assumption(name: &str) -> Result<Assumption, String> {
+    Assumption::from_name(name).ok_or_else(|| {
+        let names: Vec<_> = Assumption::ALL.iter().map(|a| a.name()).collect();
+        format!(
+            "unknown assumption {name:?}; expected one of: {}",
+            names.join(", ")
+        )
+    })
 }
 
 #[cfg(feature = "fixes")]
@@ -361,6 +378,7 @@ fn main() {
     let args = Cli::parse();
     match args.command {
         Commands::Lint(lint) => {
+            Assumptions::without(lint.ablate.iter().copied()).set_current();
             let reader = IOFileReader::new();
             let cli_args_filename = Uuid::new_v4();
             let program_entry_type =

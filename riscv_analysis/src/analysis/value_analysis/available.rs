@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{symbolically_execute, LocValueMap, Location, MemoryRangeMap, Value};
 use crate::gen::FunctionMarkupPass;
 use crate::parser::{HasRegisterSets, InstructionProperties, RegisterProperties};
@@ -77,6 +78,7 @@ impl GenerationPass for AvailableValuePass {
                             .map(|r| (r, Value::UnknownConst)),
                     );
                     match val_in.get(&Location::Register(RVRegister::stack_pointer())) {
+                        _ if !assumed(Assumption::CallClobbersBelowSp) => {}
                         Value::Unknown => val_out
                             .join_memory_range_into_stack(i32::MIN..i32::MAX, Value::UnknownConst),
                         // The callee may write anything below the caller's sp,
