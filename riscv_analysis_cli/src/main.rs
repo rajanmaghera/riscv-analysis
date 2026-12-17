@@ -3,15 +3,10 @@ use pretty_print_options::PrettyPrintOptions;
 use printer::*;
 mod pretty_print_options;
 
-#[cfg(feature = "fixes")]
-use colored::Colorize;
-#[cfg(feature = "fixes")]
-use riscv_analysis::fix::Manipulation;
+use riscv_analysis::fix::{apply_manipulations, fix_stack};
 use riscv_analysis::passes::DiagnosticItem;
 use riscv_analysis::{parser::RVFileParser, passes::DiagnosticManager};
 use std::collections::HashSet;
-use std::fmt::Display;
-#[cfg(feature = "fixes")]
 use std::io::Write;
 use std::path::PathBuf;
 use std::{collections::HashMap, str::FromStr};
@@ -19,7 +14,6 @@ use uuid::Uuid;
 
 use riscv_analysis::analysis::assumptions::{Assumption, Assumptions};
 use riscv_analysis::lints::StackPass;
-#[cfg(feature = "analysis_debugger")]
 use riscv_analysis::passes::DiagnosticLocation;
 use riscv_analysis::passes::LintPass;
 use riscv_analysis::passes::{Manager, PhaseTimings};
@@ -43,6 +37,13 @@ enum Commands {
     /// Lint a file
     #[clap(name = "lint")]
     Lint(Lint),
+    /// Save and restore the callee-saved registers each function writes
+    ///
+    /// Inserts a prologue that saves the registers at the function entry and
+    /// an epilogue that restores them before each return. Existing code is
+    /// not removed.
+    #[clap(name = "fix")]
+    Fix(Fix),
     /// Debug options for testing
     #[cfg(feature = "analysis_debugger")]
     #[clap(name = "debug_parse")]
@@ -156,18 +157,20 @@ fn parse_assumption(name: &str) -> Result<Assumption, String> {
     })
 }
 
-#[cfg(feature = "fixes")]
 #[derive(Args)]
 struct Fix {
     /// Input file
-    ///
-    /// This will attempt to fix known errors in a file.
-    /// The file will be overwritten with the fixed version.
-    input: PathBuf,
-    /// Function name
-    ///
-    /// Name of a function to fix.
-    func_name: String,
+    path: PathBuf,
+    /// Only fix these functions (by label). Repeat to fix several. By
+    /// default every function is fixed.
+    #[clap(long = "function", value_name = "NAME")]
+    functions: Vec<String>,
+    /// Write the fixed file here instead of to standard output
+    #[clap(short, long, conflicts_with = "in_place")]
+    output: Option<PathBuf>,
+    /// Overwrite the input file with the fixed version
+    #[clap(long)]
+    in_place: bool,
 }
 
 #[cfg(feature = "analysis_debugger")]
@@ -184,132 +187,12 @@ struct IOFileReader {
     base_file: Option<uuid::Uuid>,
 }
 
-#[derive(Debug)]
-#[allow(dead_code)]
-enum ManipulationError {
-    InternalError,
-}
-
-impl Display for ManipulationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ManipulationError::InternalError => write!(f, "Internal error"),
-        }
-    }
-}
-
 impl IOFileReader {
     fn new() -> Self {
         IOFileReader {
             files: HashMap::new(),
             base_file: None,
         }
-    }
-    #[cfg(feature = "fixes")]
-    fn apply_fixes(&self, fixes: Vec<Manipulation>) -> Result<(), ManipulationError> {
-        struct ChangedRanges {
-            filename: String,
-            file: uuid::Uuid,
-            begin_window: usize,
-            end_window: usize,
-            begin_change: usize,
-            end_change: usize,
-        }
-
-        // map of file uuid to (path, source, offet pos, offset lines)
-        let mut changed_files: HashMap<uuid::Uuid, (String, String, i64, i64)> = HashMap::new();
-        let mut changed_ranges = Vec::new();
-
-        for fix in fixes {
-            // check if we already have changed this file
-            // otherwise, get the file details
-            let (path, source, mut offset, mut offset_lines) =
-                if let Some(x) = changed_files.get(&fix.file()) {
-                    (x.0.clone(), x.1.clone(), x.2, x.3)
-                } else {
-                    let file_details = self
-                        .files
-                        .get(&fix.file())
-                        .ok_or(ManipulationError::InternalError)?;
-                    let res = file_details.clone();
-                    // changed_files.insert(fix.file(), (res.0.clone(), res.1.clone(), 0));
-                    (res.0, res.1, 0, 0)
-                };
-
-            let row = fix.line();
-            let pos = fix.raw_pos() - 1;
-
-            let file = fix.file();
-            // insert fix text into source
-            match fix {
-                Manipulation::Insert(_, _, s, lines) => {
-                    let mut new_source = source.clone();
-                    // we know that the insert only inserts, so we can be safe returning the offset
-                    // as usize
-                    new_source.insert_str(pos + offset as usize, &s);
-                    changed_ranges.push(ChangedRanges {
-                        filename: path.clone(),
-                        file,
-                        begin_window: row - 2 + offset_lines as usize,
-                        end_window: row + lines + offset_lines as usize + 1,
-                        begin_change: row + offset_lines as usize,
-                        end_change: row + lines + offset_lines as usize - 1,
-                    });
-                    offset += s.len() as i64;
-                    offset_lines += lines as i64;
-                    changed_files.insert(file, (path.clone(), new_source, offset, offset_lines));
-                }
-            }
-        }
-
-        // display changed ranges
-        // for changed_range in changed_ranges {
-        //     let input =
-        //         Input::from_reader(changed_files.get(&changed_range.file).unwrap().1.as_bytes())
-        //             .name(changed_range.filename.clone());
-        //     PrettyPrinter::new()
-        //         .input(input)
-        //         .line_numbers(true)
-        //         .header(true)
-        //         .grid(true)
-        //         .line_ranges(LineRanges::from(vec![LineRange::new(
-        //             changed_range.begin_window + 1,
-        //             changed_range.end_window + 1,
-        //         )]))
-        //         .highlight_range(changed_range.begin_change + 1, changed_range.end_change + 1)
-        //         .print()
-        //         .unwrap();
-        // }
-
-        // ask user to apply changes
-        let mut apply_changes = false;
-        loop {
-            let mut input = String::new();
-            print!("Apply changes? [y/n] ");
-            // flush stdout
-            std::io::stdout().flush().unwrap();
-            std::io::stdin().read_line(&mut input).unwrap();
-            if input.trim() == "y" {
-                apply_changes = true;
-                break;
-            } else if input.trim() == "n" {
-                break;
-            }
-        }
-
-        if apply_changes {
-            for (path, source, _, _) in changed_files.values() {
-                let mut file = std::fs::File::create(path).unwrap();
-                file.write_all(source.as_bytes()).unwrap();
-            }
-
-            println!("{}", "Changes applied.".green());
-            println!(
-                "{}Please remove all other instances of stack manipulation in your code. This fix did not remove any lines of code.",
-                "WARNING: ".red().bold()
-            );
-        }
-        Ok(())
     }
 }
 
@@ -378,9 +261,88 @@ impl FileReader for IOFileReader {
     }
 }
 
+fn run_fix(fix: Fix) -> i32 {
+    let mut parser = RVFileParser::new(IOFileReader::new());
+    let parsed = match parser.parse_from_file(
+        fix.path.to_str().expect("unable to convert path to string"),
+        false,
+    ) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            eprintln!("rva fix: unable to read {}: {err:?}", fix.path.display());
+            return 2;
+        }
+    };
+    if !parsed.errors.is_empty() {
+        eprintln!(
+            "rva fix: {} has parse errors; run `rva lint` first",
+            fix.path.display()
+        );
+        return 2;
+    }
+    let cfg = match Manager::gen_full_cfg(&parsed, None, &ProgramEntryType::FirstInstruction) {
+        Ok(cfg) => cfg,
+        Err(err) => {
+            eprintln!("rva fix: {err}");
+            return 2;
+        }
+    };
+    let base = parser.reader.get_base_file().expect("base file was read");
+    let source = parser.reader.get_text(base).expect("base file was read");
+
+    let mut functions: Vec<_> = cfg.get_all_functions().collect();
+    functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
+    let mut found = HashSet::new();
+    let mut manipulations = Vec::new();
+    let mut status = 0;
+    for func in functions {
+        let names: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
+        if !fix.functions.is_empty() && !names.iter().any(|n| fix.functions.contains(n)) {
+            continue;
+        }
+        found.extend(names);
+        let edits = match fix_stack(&cfg, func) {
+            Ok(edits) => edits,
+            Err(reason) => {
+                eprintln!("rva fix: not fixing {}: {reason}", func.name());
+                status = 1;
+                continue;
+            }
+        };
+        if edits.iter().any(|edit| edit.file() != base) {
+            eprintln!(
+                "rva fix: not fixing {}: it is not in {}",
+                func.name(),
+                fix.path.display()
+            );
+            continue;
+        }
+        manipulations.extend(edits);
+    }
+    for name in &fix.functions {
+        if !found.contains(name) {
+            eprintln!("rva fix: no function named {name}");
+            status = 1;
+        }
+    }
+
+    let fixed = apply_manipulations(&source, &manipulations);
+    let written = match (fix.in_place, &fix.output) {
+        (true, _) => std::fs::write(&fix.path, fixed),
+        (false, Some(output)) => std::fs::write(output, fixed),
+        (false, None) => std::io::stdout().write_all(fixed.as_bytes()),
+    };
+    if let Err(err) = written {
+        eprintln!("rva fix: unable to write output: {err}");
+        return 2;
+    }
+    status
+}
+
 fn main() {
     let args = Cli::parse();
     match args.command {
+        Commands::Fix(fix) => std::process::exit(run_fix(fix)),
         Commands::Lint(lint) => {
             Assumptions::without(lint.ablate.iter().copied()).set_current();
             let start = std::time::Instant::now();
