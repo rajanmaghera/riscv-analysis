@@ -122,6 +122,10 @@ struct Lint {
     /// total) in microseconds, as one JSON object on standard error.
     #[clap(long)]
     timings: bool,
+    /// Write the function(s) each instruction belongs to, as JSON lines
+    /// ({"file", "line", "functions"}, 1-based lines), to this file.
+    #[clap(long, value_name = "PATH")]
+    functions_out: Option<PathBuf>,
 }
 
 /// Options that change what the analysis reports, shared by `lint` and `fix`.
@@ -708,6 +712,28 @@ fn main() {
                 cfg,
                 ..
             } = analyze(&lint.path, &lint.analysis, &mut timings);
+            if let (Some(full_cfg), Some(out)) = (&cfg, &lint.functions_out) {
+                let mut text = String::new();
+                for node in full_cfg.iter_source() {
+                    let rv = node.node();
+                    let mut names: Vec<String> =
+                        node.functions().iter().map(|f| function_name(f)).collect();
+                    names.sort();
+                    let file = parser.reader.get_filename(rv.file()).unwrap_or_default();
+                    text.push_str(
+                        &serde_json::json!({
+                            "file": file,
+                            "line": rv.range().start().zero_idx_line() + 1,
+                            "functions": names,
+                        })
+                        .to_string(),
+                    );
+                    text.push('\n');
+                }
+                if let Err(err) = std::fs::write(out, text) {
+                    eprintln!("rva lint: unable to write {}: {err}", out.display());
+                }
+            }
             if let Some(full_cfg) = &cfg {
                 // if debug, print out the cfg
                 if lint.yaml {
