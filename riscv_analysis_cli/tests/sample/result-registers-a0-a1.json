@@ -1,7 +1,7 @@
 {
   "diagnostics": [
     {
-      "file": "/home/rajan/Projects/rva-wt-prstack/riscv_analysis_cli/tests/sample/result-registers.s",
+      "file": "sample/result-registers.s",
       "title": "Invalid use after call",
       "description": "",
       "level": "Error",
@@ -19,7 +19,7 @@
       },
       "related": [
         {
-          "file": "/home/rajan/Projects/rva-wt-prstack/riscv_analysis_cli/tests/sample/result-registers.s",
+          "file": "sample/result-registers.s",
           "description": "Call to function pair occurs here",
           "range": {
             "start": {
@@ -37,7 +37,7 @@
       ]
     },
     {
-      "file": "/home/rajan/Projects/rva-wt-prstack/riscv_analysis_cli/tests/sample/result-registers.s",
+      "file": "sample/result-registers.s",
       "title": "Unused value",
       "description": "",
       "level": "Warning",

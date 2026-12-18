@@ -20,6 +20,9 @@ impl RawToken {
         // - have a valid range (end > start), and
         // - the text matches the size of the range
         //
+        // Columns and raw indices count characters, not bytes, so the text length is
+        // compared in characters.
+        //
         // RawTokens are meant to match the actual input source file; e.g. comments include
         // the '#' and strings include the quotes " " and escape characters. The Token struct is
         // meant to represent the underlying data however is needed; e.g. strings get converted to the real
@@ -31,7 +34,10 @@ impl RawToken {
             pos.end().zero_idx_column() - pos.start().zero_idx_column(),
             pos.end().raw_index() - pos.start().raw_index()
         );
-        debug_assert_eq!(pos.end().raw_index() - pos.start().raw_index(), text.len());
+        debug_assert_eq!(
+            pos.end().raw_index() - pos.start().raw_index(),
+            text.chars().count()
+        );
 
         RawToken { text, pos, file }
     }
