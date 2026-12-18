@@ -10,14 +10,14 @@
 	},
 	"publisher": "rajanmaghera",
 	"engines": {
-		"vscode": "^1.75.0"
+		"vscode": "^1.91.0"
 	},
 	"dependencies": {
-		"@types/node": "^20.14.10",
-		"vscode-languageclient": "^8.1.0"
+		"@types/node": "^26.6.12",
+		"vscode-languageclient": "^12.0.0"
 	},
 	"devDependencies": {
-		"@types/vscode": "^1.75.1",
-		"@vscode/test-electron": "^2.2.3"
+		"@types/vscode": "^1.91.0",
+		"@vscode/test-electron": "^4.0.0"
 	}
 }
