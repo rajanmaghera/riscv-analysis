@@ -56,18 +56,17 @@ impl LintPass for ControlFlowPass {
                         }
                         continue;
                     }
-                    for prev_node in cfg.get_prevs(node.as_ref()) {
-                        // Jumps (J not JAL) to the start of recognized
-                        // functions are errors
-                        if prev_node.is_unconditional_jump() {
-                            errors.push(LintError::InvalidJumpToFunction(
-                                node.node().clone(),
-                                prev_node.node().clone(),
-                                Rc::clone(function),
-                            ));
-                            // Create at most one error per node
-                            break;
-                        }
+                    // Jumps (J not JAL) to the start of recognized
+                    // functions are errors
+                    if let Some(jump) = cfg
+                        .get_prevs(node.as_ref())
+                        .find(|prev| prev.is_unconditional_jump())
+                    {
+                        errors.push(LintError::InvalidJumpToFunction(
+                            node.node().clone(),
+                            jump.node().clone(),
+                            Rc::clone(function),
+                        ));
                     }
                 }
             } else if !node.is_program_entry()
@@ -170,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_functions() {
+    fn overlapping_functions_are_not_control_flow_errors() {
         let input = "\
             main:                      \n\
                 li     a0, 0           \n\
@@ -186,12 +185,11 @@ mod tests {
 
         let lints = run_pass(input);
 
-        // Overlapping functions should not cause a control flow error
         assert_eq!(lints.len(), 0);
     }
 
     #[test]
-    fn unreachable_directive() {
+    fn data_directives_are_not_unreachable_code() {
         let input = "\
             .text                      \n\
             main:                      \n\
@@ -208,7 +206,6 @@ mod tests {
 
         let lints = run_pass(input);
 
-        // An "unreachable" directive shouldn't cause an error
         assert_eq!(lints.len(), 0);
     }
 

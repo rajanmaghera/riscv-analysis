@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use crate::{
-    cfg::Cfg,
+    cfg::{Cfg, CfgNode},
     parser::{HasRegisterSets, InstructionProperties, RVRegister, RegisterProperties},
     passes::{
         DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintError,
@@ -30,23 +30,19 @@ impl LintPass for DeadValuePass {
     }
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         for node in cfg.iter_source() {
-            // check the out of the node for any uses that
-            // should not be there (temporaries)
             // TODO merge with Callee saved register check
             if let Some((function, call_site)) = node.calls_to_from_cfg(cfg) {
                 // TODO fix for external function calls
                 // check the expected return values of the function:
 
-                let out = (RVRegister::caller_saved_set() - function.returns()) & node.live_out();
+                let clobbered_but_live =
+                    (RVRegister::caller_saved_set() - function.returns()) & node.live_out();
 
-                // if there is anything left, then there is an error
-                // for each item, keep going to the next node until a use of
-                // that item is found
-                let mut ranges = Vec::new();
-                for item in &out {
-                    ranges.append(&mut cfg.error_ranges_for_first_usage(node, item));
+                let mut uses_after_call = Vec::new();
+                for item in &clobbered_but_live {
+                    uses_after_call.append(&mut cfg.error_ranges_for_first_usage(node, item));
                 }
-                for item in ranges {
+                for item in uses_after_call {
                     errors.push(LintError::InvalidUseAfterCall(
                         item,
                         Rc::clone(&function),
@@ -74,22 +70,22 @@ impl LintPass for DeadValuePass {
                         );
                     }
                 }
+            } else {
+                report_dead_assignments(node, errors);
             }
-            // Check for any assignments that don't make it
-            // to the end of the node. These assignments are not
-            // used.
-            else {
-                for def in node.writes_to() {
-                    // A write to x0 is discarded, so it never holds a value
-                    // that could go unused. Liveness never tracks x0 either.
-                    if def.get().is_const_zero() {
-                        continue;
-                    }
-                    if !node.live_out().contains(def.get()) && !node.can_skip_save_checks() {
-                        errors.push(LintError::DeadAssignment(def.clone()));
-                    }
-                }
-            }
+        }
+    }
+}
+
+fn report_dead_assignments(node: &CfgNode, errors: &mut DiagnosticManager) {
+    for def in node.writes_to() {
+        // A write to x0 is discarded, so it never holds a value
+        // that could go unused. Liveness never tracks x0 either.
+        if def.get().is_const_zero() {
+            continue;
+        }
+        if !node.live_out().contains(def.get()) && !node.can_skip_save_checks() {
+            errors.push(LintError::DeadAssignment(def.clone()));
         }
     }
 }

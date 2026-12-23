@@ -331,9 +331,12 @@ fn origins(
             }
         }
     }
-    // Report the origins in program order.
-    found.sort_by_key(|(n, _)| n.range().start().raw_index());
+    sort_in_program_order(&mut found);
     found
+}
+
+fn sort_in_program_order(origins: &mut [(Rc<CfgNode>, Origin)]) {
+    origins.sort_by_key(|(node, _)| node.range().start().raw_index());
 }
 
 /// Checks if any path through `func` to `exit` writes `reg`.
@@ -365,13 +368,11 @@ fn writes_on_paths_to(cfg: &Cfg, func: &Function, exit: &CfgNode, reg: RVRegiste
 /// path that leave it away from its value at the start of the function.
 /// A write whose result the value analysis does not know is passed over,
 /// so the walk finds the adjustments before it.
-/// Also returns whether every path's last move of sp is known exactly; if
-/// so, the origins found are certain.
-fn sp_origins(cfg: &Cfg, func: &Function, exit: &CfgNode) -> (Vec<(Rc<CfgNode>, Origin)>, bool) {
+fn sp_origins(cfg: &Cfg, func: &Function, exit: &CfgNode) -> SpOrigins {
     let sp = RVRegister::stack_pointer();
     let in_func: HashSet<Uuid> = func.nodes().iter().map(|n| n.id()).collect();
     let mut found = Vec::new();
-    let mut exact = true;
+    let mut all_moves_known = true;
     let mut seen: HashSet<Uuid> = HashSet::new();
     let mut work: Vec<Rc<CfgNode>> = cfg
         .get_prevs(exit)
@@ -389,7 +390,7 @@ fn sp_origins(cfg: &Cfg, func: &Function, exit: &CfgNode) -> (Vec<(Rc<CfgNode>, 
                     found.push((Rc::clone(&node), Origin::StackPointerMoved));
                     continue;
                 }
-                _ => exact = false,
+                _ => all_moves_known = false,
             }
         }
         for prev in cfg.get_prevs(&node) {
@@ -398,8 +399,41 @@ fn sp_origins(cfg: &Cfg, func: &Function, exit: &CfgNode) -> (Vec<(Rc<CfgNode>, 
             }
         }
     }
-    found.sort_by_key(|(n, _)| n.range().start().raw_index());
-    (found, exact)
+    sort_in_program_order(&mut found);
+    SpOrigins {
+        origins: found,
+        all_moves_known,
+    }
+}
+
+struct SpOrigins {
+    origins: Vec<(Rc<CfgNode>, Origin)>,
+    /// Whether every path's last move of sp is known exactly. If so, the
+    /// origins found are certain.
+    all_moves_known: bool,
+}
+
+/// Where each of `registers` may have lost its original value on the way
+/// to `exit`.
+fn origins_of_unrestored<'a>(
+    cfg: &Cfg,
+    func: &Function,
+    exit: &CfgNode,
+    registers: impl Iterator<Item = &'a RVRegister>,
+    states: &mut HashMap<RVRegister, CopyStates>,
+) -> HashMap<RVRegister, Vec<(Rc<CfgNode>, Origin)>> {
+    let mut origins_of = HashMap::new();
+    for reg in registers {
+        if reg.is_stack_pointer() {
+            origins_of.insert(*reg, sp_origins(cfg, func, exit).origins);
+            continue;
+        }
+        let state = states
+            .entry(*reg)
+            .or_insert_with(|| copy_states(cfg, func, *reg));
+        origins_of.insert(*reg, origins(cfg, func, *reg, exit, state));
+    }
+    origins_of
 }
 
 /// Attach the possible origins of each register in `registers` to `builder`.
@@ -464,9 +498,11 @@ impl LintPass for CalleeSavedRegisterPass {
                             // are shared with another function.
                             if !writes_on_paths_to(cfg, func, exit, reg) {
                                 None
-                            } else if let (origins, true) = sp_origins(cfg, func, exit) {
-                                // Some path moves sp by a known amount and does not
-                                // move it back.
+                            } else if let SpOrigins {
+                                origins,
+                                all_moves_known: true,
+                            } = sp_origins(cfg, func, exit)
+                            {
                                 (!origins.is_empty()).then_some(NotRestored::OnSomePath)
                             } else {
                                 Some(NotRestored::Maybe)
@@ -503,19 +539,13 @@ impl LintPass for CalleeSavedRegisterPass {
                         None => false,
                     };
                 }
-                // Where each register that is not restored may have lost its
-                // original value.
-                let mut origins_of = HashMap::new();
-                for reg in definite.iter().chain(&some_path).chain(&maybe) {
-                    if reg.is_stack_pointer() {
-                        origins_of.insert(*reg, sp_origins(cfg, func, exit).0);
-                        continue;
-                    }
-                    let state = states
-                        .entry(*reg)
-                        .or_insert_with(|| copy_states(cfg, func, *reg));
-                    origins_of.insert(*reg, origins(cfg, func, *reg, exit, state));
-                }
+                let origins_of = origins_of_unrestored(
+                    cfg,
+                    func,
+                    exit,
+                    definite.iter().chain(&some_path).chain(&maybe),
+                    &mut states,
+                );
                 if !definite.is_empty() {
                     let builder = DiagnosticBuilder::new(
                         "callee-saved-register-not-restored",

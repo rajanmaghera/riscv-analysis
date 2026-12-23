@@ -1,6 +1,6 @@
 use crate::analysis::{Location, Value};
 use crate::cfg::{Cfg, Segment};
-use crate::parser::{FloatKind, RVInstructionNode, StoreType};
+use crate::parser::MemoryAccess;
 use crate::passes::{DiagnosticBuilder, DiagnosticCertainty, DiagnosticManager, LintPass};
 
 /// Check that a function never stores into its caller's stack frame.
@@ -33,25 +33,12 @@ impl LintPass for CallerFrameWritePass {
             if node.segment() != Segment::Text || node.functions().is_empty() {
                 continue;
             }
-            // (base register, immediate, width in bytes) of a store
-            let store = match node.node() {
-                RVInstructionNode::Store(store) => {
-                    let width = match store.inst.get() {
-                        StoreType::Sb => 1,
-                        StoreType::Sh => 2,
-                        StoreType::Sw => 4,
-                    };
-                    Some((*store.rs1.get(), store.imm.value(), width))
-                }
-                RVInstructionNode::Float(float) if float.kind == FloatKind::Store => {
-                    match (&float.rs1, &float.imm) {
-                        (Some(rs1), Some(imm)) => Some((*rs1.get(), imm.value(), float.width)),
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
-            let Some((base, Some(imm), width)) = store else {
+            let Some(MemoryAccess {
+                base,
+                imm: Some(imm),
+                width,
+            }) = node.node().store_access()
+            else {
                 continue;
             };
             let x = match node.real_val_in().get(&Location::Register(base)) {

@@ -36,6 +36,9 @@ pub use details::*;
 mod float;
 pub use float::*;
 
+mod memory_access;
+pub use memory_access::*;
+
 mod directive;
 pub use directive::*;
 
