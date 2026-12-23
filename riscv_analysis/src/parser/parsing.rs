@@ -477,11 +477,6 @@ impl RVParser {
 impl TryFrom<&mut RVParser> for RVInstructionNode {
     type Error = LexError;
 
-    // TODO enforce that all "missing" values for With<> resolve to the token
-    // of the instruction
-
-    // TODO: switch try_from to iterator that returns a result
-
     #[allow(clippy::too_many_lines)]
     fn try_from(parser: &mut RVParser) -> Result<Self, Self::Error> {
         if let Some(node) = parser.queue.pop_front() {

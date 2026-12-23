@@ -4,14 +4,12 @@ use crate::parser::{LabelStringToken, RVInstructionNode};
 
 use super::{DiagnosticLocation, DiagnosticMessage, SeverityLevel};
 
-#[derive(Debug, Clone)]
-// TODO CfgErrors that do not require the whole thing to be re-run
-
 /// `CfgError` is an error that occurs while generating an annotated CFG.
 ///
 /// These errors are non-recoverable and will cause the program to exit at
 /// the point of error. As much effort should be done to avoid these errors
 /// and to use `LintErrors`, as those are recoverable.
+#[derive(Debug, Clone)]
 pub enum CfgError {
     /// This error occurs when a label is used but not defined.
     LabelsNotDefined(HashSet<LabelStringToken>),

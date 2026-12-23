@@ -7,8 +7,6 @@ use uuid::Uuid;
 use super::{LexError, Position, RawToken};
 use super::{Range, TokenType};
 
-// TODO: add "RawToken" buffer rather than reconstructing raw token texts
-
 /// Possible errors when lexing a string.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StringLexErrorType {
@@ -246,7 +244,6 @@ impl RVLexer {
                 'f' => '\x0c', // Form feed
                 '0' => '\0',
                 'u' => self.unicode_code()?,
-                // TODO: Unicode input
                 _ => return None,
             };
 
@@ -593,7 +590,6 @@ impl Iterator for RVLexer {
         };
 
         if let Ok(t) = &token {
-            // TODO: remove these debug asserts once we fix the get_pos() function
             debug_assert_eq!(
                 t.range().start().zero_idx_line(),
                 t.range().end().zero_idx_line()
@@ -606,9 +602,6 @@ impl Iterator for RVLexer {
 
 #[cfg(test)]
 mod tests {
-
-    // TODO: These tests only test the token output, but not the ranges or the
-    // IDs of the file. Those need to be tested and documented.
 
     use crate::parser::{LexError, RVLexer, RVToken, StringLexErrorType, TokenType};
     use crate::passes::DiagnosticLocation;

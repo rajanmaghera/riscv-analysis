@@ -13,7 +13,6 @@ pub struct RVToken {
 
 impl RVToken {
     pub fn new<S: Into<String>>(token: TokenType, text: S, pos: Range, file: Uuid) -> Self {
-        // TODO: assert token text and positions match
         RVToken {
             token_type: token,
             raw_token: RawToken::new(text, pos, file),

@@ -32,15 +32,6 @@ pub enum LexError {
     GlobalDef(Box<With<LabelString>>),
 }
 
-// TODO: move all skipping logic to within the lexer or annotated lexer.
-// AnnotatedLexer should be an iterator that has Item == Result<> and does
-// not need the caller to determine how to skip. Same for Lexer
-
-// TODO: Move colon to be its own lexer token, then have the Parser deal
-// with expecting a colon as a label.
-
-// TODO: Registers should be a lexer token?
-
 #[derive(Debug, Clone)]
 /// Parser error
 ///

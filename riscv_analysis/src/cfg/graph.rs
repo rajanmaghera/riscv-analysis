@@ -220,7 +220,6 @@ impl Cfg {
     /// Find the first reads of `item` after `node`, searching forward from
     /// the successors of `node`. `node` itself is not searched: use this
     /// after a call, whose own reads happen before the clobber.
-    // TODO move to a more appropriate place
     pub fn error_ranges_for_first_usage(
         &self,
         node: &Rc<CfgNode>,

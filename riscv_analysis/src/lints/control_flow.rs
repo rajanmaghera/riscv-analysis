@@ -5,7 +5,6 @@ use crate::{
     passes::{DiagnosticBuilder, DiagnosticManager, LintError, LintPass},
 };
 use std::rc::Rc;
-// TODO fix for program entry
 
 /// This pass checks for the following control flow issues:
 /// - A function is entered through the first line of code (Why?).
