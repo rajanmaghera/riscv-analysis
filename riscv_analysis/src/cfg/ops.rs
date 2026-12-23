@@ -128,9 +128,9 @@ mod test {
 
     #[test]
     fn div_zero() {
-        assert_eq!(MathOp::Div.operate(12345678, 0), -1);
-        assert_eq!(MathOp::Divu.operate(12345678, 0), -1);
-        assert_eq!(MathOp::Rem.operate(12345678, 0), 12345678);
-        assert_eq!(MathOp::Remu.operate(12345678, 0), 12345678);
+        assert_eq!(MathOp::Div.operate(12_345_678, 0), -1);
+        assert_eq!(MathOp::Divu.operate(12_345_678, 0), -1);
+        assert_eq!(MathOp::Rem.operate(12_345_678, 0), 12_345_678);
+        assert_eq!(MathOp::Remu.operate(12_345_678, 0), 12_345_678);
     }
 }
