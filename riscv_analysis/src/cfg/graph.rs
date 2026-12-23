@@ -217,41 +217,6 @@ impl Cfg {
     /// This is used to correctly mark up the first store to a register that might
     /// have been incorrect.
     ///
-    /// If we need to add an error to a register at its first use/store, we need to
-    /// know their ranges. This function will take a register and return the ranges
-    /// that need to be annotated. If it cannot find any, then it will return the original
-    /// node's range.
-    pub fn error_ranges_for_first_store(
-        &self,
-        node: &Rc<CfgNode>,
-        item: RVRegister,
-    ) -> Vec<RegisterToken> {
-        let mut queue = VecDeque::new();
-        let mut ranges = Vec::new();
-        queue.extend(self.get_prevs(node.as_ref()).cloned());
-
-        #[allow(clippy::mutable_key_type)]
-        let mut visited = HashSet::new();
-        visited.insert(Rc::clone(node));
-
-        // visit each node in the queue
-        // if the error is found, add error
-        // if not, add the previous nodes to the queue
-        while let Some(prev) = queue.pop_front() {
-            if visited.contains(&prev) {
-                continue;
-            }
-            visited.insert(Rc::clone(&prev));
-            for reg in prev.writes_to() {
-                if *reg.get() == item {
-                    ranges.push(reg);
-                }
-            }
-            queue.extend(self.get_prevs(prev.as_ref()).cloned());
-        }
-        ranges
-    }
-
     /// Find the first reads of `item` after `node`, searching forward from
     /// the successors of `node`. `node` itself is not searched: use this
     /// after a call, whose own reads happen before the clobber.
@@ -313,31 +278,16 @@ impl Cfg {
         let mut visited = HashSet::new();
         visited.insert(Rc::clone(node));
 
-        // visit each node in the queue
-        // if the error is found, add error
-        // if not, add the next nodes to the queue
         while let Some(next) = queue.pop_front() {
-            if visited.contains(&next) {
+            if !visited.insert(Rc::clone(&next)) {
                 continue;
             }
-            visited.insert(Rc::clone(&next));
             if next.gen_reg().contains(&item) {
-                // find the use
-                let regs = next.reads_from();
-                let mut it = None;
-                for reg in regs {
-                    if reg == item {
-                        it = Some(reg);
-                        break;
-                    }
-                }
-                if let Some(reg) = it {
+                if let Some(reg) = next.reads_from().into_iter().find(|reg| *reg == item) {
                     ranges.push((Rc::clone(&next), reg));
-                    break;
                 }
                 break;
             }
-
             queue.extend(self.get_nexts(next.as_ref()).cloned());
         }
         ranges
