@@ -30,17 +30,19 @@ impl Display for Value {
 
 impl Value {
     /// Perform a LUB operation.
-    #[must_use] pub fn join(self, other: Value) -> Value {
+    #[must_use]
+    pub fn join(self, other: Value) -> Value {
         match (self.canonicalize(), other.canonicalize()) {
             (x, y) if x == y => y,
             (Value::Undefined, x) | (x, Value::Undefined) => x,
-            (Value::Unknown | Value::InitialStackPointer(_), _) |
-(_, Value::Unknown | Value::InitialStackPointer(_)) => Value::Unknown,
+            (Value::Unknown | Value::InitialStackPointer(_), _)
+            | (_, Value::Unknown | Value::InitialStackPointer(_)) => Value::Unknown,
             (_, _) => Value::UnknownConst,
         }
     }
 
-    #[must_use] pub fn canonicalize(self) -> Self {
+    #[must_use]
+    pub fn canonicalize(self) -> Self {
         match self {
             Value::Initial(reg) if reg.is_stack_pointer() => Value::InitialStackPointer(0),
             _ => self,

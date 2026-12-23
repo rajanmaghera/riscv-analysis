@@ -1,7 +1,4 @@
-
-use crate::parser::{
-    CsrIType, CsrImm, CsrType, Imm, RVInstructionNode, RVRegister,
-};
+use crate::parser::{CsrIType, CsrImm, CsrType, Imm, RVInstructionNode, RVRegister};
 
 impl CsrImm {
     /// Returns if this CSR register is the interrupt vector (utvec).
