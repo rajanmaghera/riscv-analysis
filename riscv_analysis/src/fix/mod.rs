@@ -103,6 +103,18 @@ fn insertion_point(node: &CfgNode) -> (Position, bool) {
     }
 }
 
+/// Insert `text` before `node`, at the point [`insertion_point`] picks.
+/// `lines` is passed through as the insertion's line count.
+fn insert_before(node: &CfgNode, text: &str, lines: usize) -> Manipulation {
+    let (pos, new_line) = insertion_point(node);
+    let text = if new_line {
+        format!("\n{text}")
+    } else {
+        text.to_string()
+    };
+    Manipulation::Insert(node.node().file(), pos, text, lines)
+}
+
 /// Why the stack fix was not applied to a function.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FixRefusal {
@@ -253,32 +265,9 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
         }
     }
 
-    let (entry_pos, new_line) = insertion_point(entry);
-    let entry_text = if new_line {
-        format!("\n{entry_text}")
-    } else {
-        entry_text
-    };
-    manipulations.push(Manipulation::Insert(
-        entry.node().file(),
-        entry_pos,
-        entry_text,
-        offset,
-    ));
-
+    manipulations.push(insert_before(entry, &entry_text, offset));
     for exit in exits.iter() {
-        let (exit_pos, new_line) = insertion_point(exit);
-        let text = if new_line {
-            format!("\n{exit_text}")
-        } else {
-            exit_text.clone()
-        };
-        manipulations.push(Manipulation::Insert(
-            exit.node().file(),
-            exit_pos,
-            text,
-            offset,
-        ));
+        manipulations.push(insert_before(exit, &exit_text, offset));
     }
 
     Ok(manipulations)

@@ -84,6 +84,7 @@ fn operate_arithmetic_on_value_types(op: &MathOp, a: Value, b: Value) -> Value {
 /// # Panics
 ///
 /// Panics if there is a programmer error
+#[allow(clippy::too_many_lines)]
 pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNode) {
     match instruction {
         RVInstructionNode::Arith(arith) => {

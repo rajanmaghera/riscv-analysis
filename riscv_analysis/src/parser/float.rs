@@ -60,8 +60,7 @@ pub fn float_kind(inst: &str) -> Option<FloatKind> {
     let single_or_double = matches!(fmt, "s" | "d");
     let kind = match (op, fmt) {
         ("fcvt.w" | "fcvt.wu", "s" | "d") | ("fmv.x", "w" | "s") => FloatKind::ToInt,
-        ("fcvt.s" | "fcvt.d", "w" | "wu") => FloatKind::FromInt,
-        ("fmv.w" | "fmv.s", "x") => FloatKind::FromInt,
+        ("fcvt.s" | "fcvt.d", "w" | "wu") | ("fmv.w" | "fmv.s", "x") => FloatKind::FromInt,
         ("fcvt.s", "d") | ("fcvt.d", "s") => FloatKind::Compute,
         ("feq" | "flt" | "fle" | "fclass", _) if single_or_double => FloatKind::ToInt,
         (
@@ -90,9 +89,10 @@ pub fn float_memory_kind(inst: &str) -> Option<(FloatKind, i32)> {
 #[must_use]
 pub fn is_float_register(name: &str) -> bool {
     let number = |prefix: &str, max: u32| {
-        name.strip_prefix(prefix)
-            .and_then(|n| n.parse::<u32>().ok())
-            .is_some_and(|n| n <= max && (n == 0 || !name[prefix.len()..].starts_with('0')))
+        name.strip_prefix(prefix).is_some_and(|rest| {
+            rest.parse::<u32>()
+                .is_ok_and(|n| n <= max && (n == 0 || !rest.starts_with('0')))
+        })
     };
     number("f", 31) || number("ft", 11) || number("fs", 11) || number("fa", 7)
 }
