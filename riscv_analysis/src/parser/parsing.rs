@@ -1303,21 +1303,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                         | DirectiveToken::Float
                         | DirectiveToken::Word
                         | DirectiveToken::Half => {
-                            // Skip the values, which may continue on the following
-                            // lines, until a token that is not a value or a newline.
-                            // They are skipped without extending the directive's raw
-                            // token, which must stay on one line.
-                            loop {
-                                let next = parser.peek_any()?;
-                                if matches!(next.token_type(), TokenType::Newline)
-                                    || next.as_imm().is_ok()
-                                {
-                                    parser.skip_token()?;
-                                } else {
-                                    break;
-                                }
-                            }
-
+                            skip_data_values(parser)?;
                             Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Data => {
@@ -1325,44 +1311,16 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Macro => {
-                            // macros are unsupported
-                            // we will just ignore them until we reach endmacro
-                            loop {
-                                let next = parser.get_any()?;
-                                if let TokenType::Symbol(dir2) = next.token_type() {
-                                    if let Ok(new_dir) = DirectiveToken::from_str(dir2) {
-                                        if new_dir == DirectiveToken::EndMacro {
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
+                            skip_until_endmacro(parser)?;
                             Err(LexError::IgnoredWithWarning(Box::new(next_node)))
                         }
                         DirectiveToken::EndMacro => {
                             Err(LexError::IgnoredWithWarning(Box::new(next_node)))
                         }
                         DirectiveToken::Section => {
-                            // Sections named like the text or data segments (for example,
-                            // `.text.startup` or `.rodata.str`) switch to that segment.
-                            // Any other section is one we do not care about. The flags and
-                            // type that follow the name are skipped.
-                            let name = parser.get_string()?;
-                            let name = name.get();
-                            parser.current_segment = if name == ".text"
-                                || name.starts_with(".text.")
-                            {
-                                Segment::Text
-                            } else if [".data", ".rodata", ".bss", ".sdata", ".sbss", ".srodata"]
-                                .iter()
-                                .any(|prefix| {
-                                    name == *prefix || name.starts_with(&format!("{prefix}."))
-                                })
-                            {
-                                Segment::Data
-                            } else {
-                                Segment::Unknown
-                            };
+                            parser.current_segment =
+                                segment_for_section(parser.get_string()?.get());
+                            // The flags and type that follow the name are skipped.
                             Err(LexError::IgnoredLineWithoutWarning)
                         }
                         DirectiveToken::Zero | DirectiveToken::Quad => {
@@ -1432,5 +1390,46 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
             | TokenType::Plus(_) => Err(LexError::UnexpectedToken(Box::new(next_node))),
             TokenType::Comment(_) => Err(LexError::IgnoredWithoutWarning),
         }
+    }
+}
+
+/// Skip the values of a data directive, which may continue on the
+/// following lines, up to the first token that is not a value or a
+/// newline. They are skipped without extending the directive's raw token,
+/// which must stay on one line.
+fn skip_data_values(parser: &mut RVParser) -> Result<(), LexError> {
+    loop {
+        let next = parser.peek_any()?;
+        if matches!(next.token_type(), TokenType::Newline) || next.as_imm().is_ok() {
+            parser.skip_token()?;
+        } else {
+            return Ok(());
+        }
+    }
+}
+
+fn skip_until_endmacro(parser: &mut RVParser) -> Result<(), LexError> {
+    loop {
+        if let TokenType::Symbol(name) = parser.get_any()?.token_type() {
+            if DirectiveToken::from_str(name) == Ok(DirectiveToken::EndMacro) {
+                return Ok(());
+            }
+        }
+    }
+}
+
+const DATA_SECTIONS: [&str; 6] = [".data", ".rodata", ".bss", ".sdata", ".sbss", ".srodata"];
+
+/// Sections named like the text or data segments (for example,
+/// `.text.startup` or `.rodata.str`) switch to that segment. Any other
+/// section is one we do not care about.
+fn segment_for_section(name: &str) -> Segment {
+    let is_named = |prefix: &str| name == prefix || name.starts_with(&format!("{prefix}."));
+    if is_named(".text") {
+        Segment::Text
+    } else if DATA_SECTIONS.into_iter().any(is_named) {
+        Segment::Data
+    } else {
+        Segment::Unknown
     }
 }
