@@ -121,11 +121,11 @@ impl FileReader for LSPFileReader {
         path: &str,
         parent_file: Option<uuid::Uuid>,
     ) -> Result<(Uuid, String), FileReaderError> {
-        let uri = self.resolve_import_uri(path, parent_file);
+        let uri = self.resolve_import_uri(path, parent_file)?;
         let (uuid, doc) = self
             .file_uris
             .iter()
-            .find(|(_, doc)| doc.uri == uri)
+            .find(|(_, doc)| same_uri(&doc.uri, &uri))
             .ok_or(FileReaderError::InternalFileNotFound)?;
         Ok((*uuid, doc.text.clone()))
     }
@@ -136,15 +136,22 @@ impl FileReader for LSPFileReader {
 }
 
 impl LSPFileReader {
-    fn resolve_import_uri(&self, path: &str, parent_file: Option<Uuid>) -> String {
+    fn resolve_import_uri(
+        &self,
+        path: &str,
+        parent_file: Option<Uuid>,
+    ) -> Result<String, FileReaderError> {
         match parent_file {
             Some(uuid) => {
-                let doc = self.file_uris.get(&uuid).unwrap();
-                lsp_types::Uri::from_str(&(doc.uri.to_owned() + path))
-                    .unwrap()
-                    .to_string()
+                let parent = self
+                    .file_uris
+                    .get(&uuid)
+                    .ok_or(FileReaderError::InternalFileNotFound)?;
+                resolve_include(&parent.uri, path).ok_or(FileReaderError::InvalidPath)
             }
-            None => lsp_types::Uri::from_str(path).unwrap().to_string(),
+            None => lsp_types::Uri::from_str(path)
+                .map(|uri| uri.to_string())
+                .map_err(|_| FileReaderError::InvalidPath),
         }
     }
 
@@ -161,5 +168,103 @@ impl LSPFileReader {
             file_uris: map,
             base_file,
         }
+    }
+}
+
+/// The URI of the file that `include` names, from the file at
+/// `including_uri`, with percent-escapes decoded.
+pub fn resolve_include(including_uri: &str, include: &str) -> Option<String> {
+    let including_uri = percent_decode(including_uri)?;
+    let (scheme, rest) = including_uri.split_once("://")?;
+    let (authority, including_path) = rest.split_at(rest.find('/')?);
+
+    let mut segments: Vec<&str> = if include.starts_with('/') {
+        Vec::new()
+    } else {
+        let mut dir: Vec<&str> = including_path
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .collect();
+        dir.pop();
+        dir
+    };
+    for segment in include.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            name => segments.push(name),
+        }
+    }
+    Some(format!("{scheme}://{authority}/{}", segments.join("/")))
+}
+
+/// Whether two URIs name the same file, whatever characters each escapes.
+pub fn same_uri(a: &str, b: &str) -> bool {
+    percent_decode(a).is_some_and(|a| Some(a) == percent_decode(b))
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte == b'%' {
+            let hex = [rest.next()?, rest.next()?];
+            bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader_for(docs: &[(&str, &str)]) -> LSPFileReader {
+        LSPFileReader::new(
+            docs.iter()
+                .map(|(uri, text)| RVDocument {
+                    uri: (*uri).to_string(),
+                    text: (*text).to_string(),
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn include_resolves_next_to_the_including_file() {
+        let mut reader = reader_for(&[
+            ("file:///dir/main.s", ".include \"b.s\"\n"),
+            ("file:///dir/b.s", "nop\n"),
+        ]);
+        let main = reader.get_base_file().unwrap();
+        let (_, text) = reader.import_file("b.s", Some(main)).unwrap();
+        assert_eq!(text, "nop\n");
+    }
+
+    #[test]
+    fn include_resolves_parent_directories_and_spaces() {
+        assert_eq!(
+            resolve_include("file:///my%20dir/sub/main.s", "./../lib/my file.s").as_deref(),
+            Some("file:///my dir/lib/my file.s")
+        );
+        assert_eq!(
+            resolve_include("file:///c%3A/dir/main.s", "/other/b.s").as_deref(),
+            Some("file:///other/b.s")
+        );
+    }
+
+    #[test]
+    fn include_matches_documents_whatever_they_escape() {
+        let mut reader = reader_for(&[
+            ("file:///c%3A/my%20dir/main.s", ".include \"lib/b#1.s\"\n"),
+            ("file:///c%3A/my%20dir/lib/b%231.s", "nop\n"),
+        ]);
+        let main = reader.get_base_file().unwrap();
+        let (_, text) = reader.import_file("lib/b#1.s", Some(main)).unwrap();
+        assert_eq!(text, "nop\n");
     }
 }
