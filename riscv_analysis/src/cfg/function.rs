@@ -92,7 +92,7 @@ impl Function {
     }
 
     /// Return the set of written registers.
-    pub fn defs(&self) -> Ref<RegisterSet> {
+    pub fn defs(&self) -> Ref<'_, RegisterSet> {
         self.defs.borrow()
     }
 
@@ -109,7 +109,7 @@ impl Function {
     }
 
     /// Return the instructions in the function.
-    pub fn nodes(&self) -> Ref<Vec<Rc<CfgNode>>> {
+    pub fn nodes(&self) -> Ref<'_, Vec<Rc<CfgNode>>> {
         self.nodes.borrow()
     }
 
@@ -120,7 +120,7 @@ impl Function {
 
     /// Return the exit node of this function. In general, this corresponds to a
     /// `ret` instruction.
-    pub fn exits(&self) -> Ref<HashSet<Rc<CfgNode>>> {
+    pub fn exits(&self) -> Ref<'_, HashSet<Rc<CfgNode>>> {
         self.exits.borrow()
     }
 

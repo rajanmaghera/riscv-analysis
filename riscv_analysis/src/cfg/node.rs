@@ -96,7 +96,7 @@ impl CfgNode {
     }
 
     /// Return the functions that this node belongs to.
-    pub fn functions(&self) -> Ref<HashSet<Rc<Function>>> {
+    pub fn functions(&self) -> Ref<'_, HashSet<Rc<Function>>> {
         self.function.borrow()
     }
 

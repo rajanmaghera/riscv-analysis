@@ -228,10 +228,7 @@ impl RVLexer {
             let mut acc = 0;
             for c in chars {
                 acc *= 16;
-                match c.to_digit(16) {
-                    Some(d) => acc += d,
-                    None => return None,
-                }
+                acc += c.to_digit(16)?;
             }
             Some(acc)
         };
@@ -623,7 +620,7 @@ impl Iterator for RVLexer {
                     self.consume_char();
                 }
 
-                assert!(!number_str.is_empty());
+                assert_ne!(number_str, "");
 
                 let number = u32::from_str(number_str.as_str()).unwrap();
                 let end = self.get_pos();
@@ -1016,8 +1013,7 @@ mod tests {
         let input = "\"\\a\"";
         let tokens = tokenize_err(input);
 
-        dbg!(&tokens);
-        assert_eq!(tokens.len(), 1);
+        assert_eq!(tokens.len(), 1, "{tokens:?}");
 
         assert!(matches!(
             &tokens[0],

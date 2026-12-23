@@ -112,6 +112,25 @@ impl LocValueMap {
     }
 }
 
+impl Display for LocValueMap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.dump(f)
+    }
+}
+
+impl FromIterator<(RVRegister, Value)> for LocValueMap {
+    fn from_iter<I: IntoIterator<Item = (RVRegister, Value)>>(iter: I) -> Self {
+        Self {
+            register_map: iter
+                .into_iter()
+                .filter(|&(reg, _)| reg != RVRegister::X0)
+                .map(|(reg, value)| (reg, value.canonicalize()))
+                .collect(),
+            memory_range_map: MemoryRangeMap::new(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod jointests {
     use super::*;
@@ -132,24 +151,5 @@ mod jointests {
         tmp_map_b.join(&map_a);
         assert_eq!(tmp_map_b, map_a);
         assert_eq!(tmp_map_b.to_string(), "ra => 1;sp => 2;gp => 3;");
-    }
-}
-
-impl Display for LocValueMap {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.dump(f)
-    }
-}
-
-impl FromIterator<(RVRegister, Value)> for LocValueMap {
-    fn from_iter<I: IntoIterator<Item = (RVRegister, Value)>>(iter: I) -> Self {
-        Self {
-            register_map: iter
-                .into_iter()
-                .filter(|&(reg, _)| reg != RVRegister::X0)
-                .map(|(reg, value)| (reg, value.canonicalize()))
-                .collect(),
-            memory_range_map: MemoryRangeMap::new(),
-        }
     }
 }

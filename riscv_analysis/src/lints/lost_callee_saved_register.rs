@@ -23,7 +23,7 @@ impl LintPass for LostCalleeSavedRegisterPass {
     fn get_pass_name(&self) -> &'static str {
         "lost-called-saved-register"
     }
-    fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
+    fn run(&self, _cfg: &Cfg, _errors: &mut DiagnosticManager) {
         // for node in cfg.iter_source() {
         //     let callee = Register::saved_set();
         //

@@ -112,7 +112,7 @@ impl LivenessPass {
         cfg: &mut Cfg,
         function_name_return: impl Iterator<Item = (LabelStringToken, RegisterSet, RegisterSet)>,
     ) {
-        for (func_name, arguments, returns) in function_name_return {
+        for (func_name, _arguments, returns) in function_name_return {
             // For each call site that calls this function, union
 
             // For each given function, union the live_out set to the input list of return registers

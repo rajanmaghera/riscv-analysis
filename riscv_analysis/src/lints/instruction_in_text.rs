@@ -45,8 +45,11 @@ mod tests {
 
     fn parse_text(s: &str) -> Vec<RVInstructionNode> {
         let parser_output = RVStringParser::parse_from_text(s);
-        dbg!(&parser_output.errors);
-        assert!(parser_output.errors.is_empty());
+        assert!(
+            parser_output.errors.is_empty(),
+            "{:?}",
+            parser_output.errors
+        );
         parser_output.nodes
     }
 
