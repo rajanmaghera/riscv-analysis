@@ -493,7 +493,6 @@ impl Iterator for RVLexer {
                             // produce an unclosed error. If found, produce an invalid escape sequence
                             // error.
                             while let Some(current) = self.current() {
-                                self.consume_char();
                                 if current == '\n' {
                                     let pos = self.get_range();
                                     return Some(self.invalid_string(
@@ -503,8 +502,8 @@ impl Iterator for RVLexer {
                                         *pos.end(),
                                     ));
                                 }
+                                self.consume_char();
                                 if current == '\'' {
-                                    self.consume_char();
                                     let end = self.get_pos();
                                     let actual_string =
                                         self.get_between(start.raw_index(), end.raw_index())?;
@@ -516,7 +515,15 @@ impl Iterator for RVLexer {
                                     ));
                                 }
                             }
-                            return None;
+                            let end = self.get_pos();
+                            let actual_string =
+                                self.get_between(start.raw_index(), end.raw_index())?;
+                            return Some(self.invalid_string(
+                                actual_string,
+                                StringLexErrorType::Unclosed,
+                                start,
+                                end,
+                            ));
                         }
                     }
                     // Can't have a literal newline in a character
@@ -1126,6 +1133,25 @@ mod tests {
             &tokens[0],
             Err(LexError::UnexpectedToken(token)) if token.raw_token().raw_text() == "%"
         ));
+    }
+
+    #[test]
+    fn invalid_escape_code_char_at_end_of_file_is_unclosed() {
+        let tokens = tokenize_err("'\\a");
+
+        assert_eq!(tokens.len(), 1);
+        assert!(matches!(
+            &tokens[0],
+            Err(LexError::InvalidString(_, sub)) if sub.kind == StringLexErrorType::Unclosed
+        ));
+    }
+
+    #[test]
+    fn invalid_escape_code_char_keeps_the_next_token() {
+        let tokens = tokenize_err("'\\a'\nadd");
+
+        assert_eq!(tokens.len(), 3, "{tokens:?}");
+        assert!(matches!(&tokens[1], Ok(t) if *t.token_type() == TokenType::Newline));
     }
 
     #[test]
