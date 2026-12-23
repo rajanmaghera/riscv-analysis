@@ -319,378 +319,291 @@ impl RVLexer {
     }
 }
 
+impl RVLexer {
+    fn lex_single_char(&mut self, token_type: TokenType) -> RVToken {
+        let range = self.get_range();
+        let text = self.current().map_or_else(String::new, String::from);
+        self.consume_char();
+        RVToken::new(token_type, text, range, self.source_id)
+    }
+
+    fn lex_comment(&mut self) -> RVToken {
+        let start = self.get_pos();
+        let mut comment_str: String = String::new();
+
+        while let Some(current) = self.current() {
+            if current == '\n' {
+                break;
+            }
+            comment_str.push(current);
+            self.consume_char();
+        }
+
+        let end = self.get_pos();
+
+        // Empty comment strings are allowed, in the case of a
+        // comment with a new line. We don't strip any whitespace
+        // for comments here.
+        RVToken::new(
+            TokenType::Comment(comment_str.split_at(1).1.to_string()),
+            comment_str.clone(),
+            Range::new(start, end),
+            self.source_id,
+        )
+    }
+
+    fn lex_string(&mut self) -> Option<Result<RVToken, LexError>> {
+        let start = self.get_pos();
+        self.consume_char();
+
+        let string_str = match self.acc_string() {
+            Ok(s) => s,
+            Err(e) => {
+                if let Some(error) = self.recover_from_invalid_escape(start, '"') {
+                    return Some(error);
+                }
+                let actual_string = self.get_between(start.raw_index(), e.pos.raw_index())?;
+                return Some(Err(LexError::InvalidString(
+                    Box::new(RVToken::new(
+                        TokenType::String(String::new()),
+                        actual_string.clone(),
+                        Range::new(start, e.pos),
+                        self.source_id,
+                    )),
+                    Box::new(e),
+                )));
+            }
+        };
+
+        self.consume_char();
+        let end = self.get_pos();
+
+        let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
+
+        Some(Ok(RVToken::new(
+            TokenType::String(string_str.clone()),
+            actual_string,
+            Range::new(start, end),
+            self.source_id,
+        )))
+    }
+
+    fn lex_char(&mut self) -> Option<Result<RVToken, LexError>> {
+        let start = self.get_pos();
+        self.consume_char();
+
+        let quoted_char = match self.current() {
+            None => return self.unclosed_literal(start),
+            Some('\\') => match self.escape_code() {
+                Some(escaped) => escaped,
+                None => {
+                    return self
+                        .recover_from_invalid_escape(start, '\'')
+                        .or_else(|| self.unclosed_literal(start))
+                }
+            },
+            Some('\n') => return Some(self.newline_in_literal()),
+            Some(c) => c,
+        };
+
+        self.consume_char();
+        if self.current() != Some('\'') {
+            return self.unclosed_literal(start);
+        }
+
+        self.consume_char();
+        let end = self.get_pos();
+        let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
+
+        Some(Ok(RVToken::new(
+            TokenType::Char(quoted_char),
+            actual_string,
+            Range::new(start, end),
+            self.source_id,
+        )))
+    }
+
+    /// After an invalid escape sequence, find the closing `quote` on the rest
+    /// of the line and report the whole literal. Returns `None` if the input
+    /// ends first.
+    fn recover_from_invalid_escape(
+        &mut self,
+        start: Position,
+        quote: char,
+    ) -> Option<Result<RVToken, LexError>> {
+        while let Some(current) = self.current() {
+            if current == '\n' {
+                return Some(self.newline_in_literal());
+            }
+            self.consume_char();
+            if current == quote {
+                let end = self.get_pos();
+                let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
+                return Some(self.invalid_string(
+                    actual_string,
+                    StringLexErrorType::InvalidEscapeSequence,
+                    start,
+                    end,
+                ));
+            }
+        }
+        None
+    }
+
+    fn newline_in_literal(&self) -> Result<RVToken, LexError> {
+        let pos = self.get_range();
+        self.invalid_string(
+            "\n".to_string(),
+            StringLexErrorType::ContainsNewline,
+            *pos.start(),
+            *pos.end(),
+        )
+    }
+
+    fn unclosed_literal(&self, start: Position) -> Option<Result<RVToken, LexError>> {
+        let end = self.get_pos();
+        let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
+        Some(self.invalid_string(actual_string, StringLexErrorType::Unclosed, start, end))
+    }
+
+    /// Lex `%hi` or `%lo`.
+    fn lex_relocation_operator(&mut self) -> Result<RVToken, LexError> {
+        let start = self.get_pos();
+        self.consume_char();
+        let (token_type, text) = match (self.peek_char(0), self.peek_char(1)) {
+            (Some('h'), Some('i')) => (TokenType::PercentHigh, "%hi"),
+            (Some('l'), Some('o')) => (TokenType::PercentLow, "%lo"),
+            _ => {
+                return Err(LexError::UnexpectedToken(Box::new(RVToken::new(
+                    TokenType::Symbol("%".to_string()),
+                    "%".to_string(),
+                    Range::new(start, self.get_pos()),
+                    self.source_id,
+                ))))
+            }
+        };
+        self.consume_char();
+        self.consume_char();
+        Ok(RVToken::new(
+            token_type,
+            text.to_string(),
+            Range::new(start, self.get_pos()),
+            self.source_id,
+        ))
+    }
+
+    /// Lex the offset in an expression like `%hi(label+43)`.
+    fn lex_label_offset(&mut self) -> Option<RVToken> {
+        let start = self.get_pos();
+        self.consume_char();
+        let mut number_str = String::new();
+        self.skip_ws();
+
+        while let Some(current) = self.current() {
+            if !current.is_ascii_digit() {
+                break;
+            }
+            number_str.push(current);
+            self.consume_char();
+        }
+
+        assert_ne!(number_str, "");
+
+        let number = u32::from_str(number_str.as_str()).unwrap();
+        let end = self.get_pos();
+        Some(RVToken::new(
+            TokenType::Plus(number),
+            self.get_between(start.raw_index(), end.raw_index())?,
+            Range::new(start, end),
+            self.source_id,
+        ))
+    }
+
+    fn lex_symbol_or_label(&mut self) -> Option<Result<RVToken, LexError>> {
+        // If a label marks an instruction, it is
+        // a label Token. If it is used to jump to
+        // some point, it is a Symbol.
+        let start = self.get_pos();
+        let mut symbol_str: String = String::new();
+
+        while let Some(current) = self.current() {
+            if !Self::is_symbol_item(current) {
+                break;
+            }
+            symbol_str.push(current);
+            self.consume_char();
+        }
+
+        // A character that cannot start any token (for example `?`, `*`
+        // or a non-ASCII letter): report it and move past it.
+        if symbol_str.is_empty() {
+            let current = self.current()?;
+            self.consume_char();
+            let end = self.get_pos();
+            return Some(Err(LexError::UnexpectedToken(Box::new(RVToken::new(
+                TokenType::Symbol(current.to_string()),
+                current.to_string(),
+                Range::new(start, end),
+                self.source_id,
+            )))));
+        }
+
+        if self.current() == Some(':') {
+            self.consume_char();
+            let end = self.get_pos();
+
+            return Some(Ok(RVToken::new(
+                TokenType::Label(symbol_str.clone()),
+                symbol_str.clone() + ":",
+                Range::new(start, end),
+                self.source_id,
+            )));
+        }
+
+        let end = self.get_pos();
+
+        if symbol_str == "." {
+            return self.next();
+        }
+        Some(Ok(RVToken::new(
+            TokenType::Symbol(symbol_str.clone()),
+            symbol_str,
+            Range::new(start, end),
+            self.source_id,
+        )))
+    }
+}
+
 impl Iterator for RVLexer {
     type Item = Result<RVToken, LexError>;
 
-    #[allow(clippy::too_many_lines)]
     fn next(&mut self) -> Option<Self::Item> {
         if let PeekStatus::HasLookedAhead(peek) = self.peek.take() {
             return peek;
         }
         self.skip_ws();
 
-        let token = match self.current() {
-            None => None,
-            Some('\n') => {
-                let pos = self.get_range();
-
-                self.consume_char();
-
-                Some(RVToken::new(
-                    TokenType::Newline,
-                    "\n".to_string(),
-                    pos,
-                    self.source_id,
-                ))
-            }
-            Some('(') => {
-                let pos = self.get_range();
-                self.consume_char();
-
-                Some(RVToken::new(
-                    TokenType::LParen,
-                    "(".to_string(),
-                    pos,
-                    self.source_id,
-                ))
-            }
-            Some(')') => {
-                let pos = self.get_range();
-                self.consume_char();
-
-                Some(RVToken::new(
-                    TokenType::RParen,
-                    ")".to_owned(),
-                    pos,
-                    self.source_id,
-                ))
-            }
-            Some('#') => {
-                // Convert comments to token
-                let start = self.get_pos();
-                let mut comment_str: String = String::new();
-
-                while let Some(current) = self.current() {
-                    if current == '\n' {
-                        break;
-                    }
-                    comment_str.push(current);
-                    self.consume_char();
-                }
-
-                let end = self.get_pos();
-
-                // Empty comment strings are allowed, in the case of a
-                // comment with a new line. We don't strip any whitespace
-                // for comments here.
-                Some(RVToken::new(
-                    TokenType::Comment(comment_str.split_at(1).1.to_string()),
-                    comment_str.clone(),
-                    Range::new(start, end),
-                    self.source_id,
-                ))
-            }
-            Some('"') => {
-                // string
-                let start = self.get_pos();
-                self.consume_char();
-
-                let string_str = match self.acc_string() {
-                    Ok(s) => s,
-                    Err(e) => {
-                        // Invalid escape sequence
-                        // Try to find the end of the string on this line. If not found,
-                        // produce an unclosed error. If found, produce an invalid escape sequence
-                        // error.
-                        while let Some(current) = self.current() {
-                            if current == '\n' {
-                                let pos = self.get_range();
-                                return Some(self.invalid_string(
-                                    "\n".to_string(),
-                                    StringLexErrorType::ContainsNewline,
-                                    *pos.start(),
-                                    *pos.end(),
-                                ));
-                            }
-                            if current == '"' {
-                                self.consume_char();
-                                let end = self.get_pos();
-                                let actual_string =
-                                    self.get_between(start.raw_index(), end.raw_index())?;
-                                return Some(self.invalid_string(
-                                    actual_string,
-                                    StringLexErrorType::InvalidEscapeSequence,
-                                    start,
-                                    end,
-                                ));
-                            }
-                            self.consume_char();
-                        }
-                        let actual_string =
-                            self.get_between(start.raw_index(), e.pos.raw_index())?;
-                        return Some(Err(LexError::InvalidString(
-                            Box::new(RVToken::new(
-                                TokenType::String(String::new()),
-                                actual_string.clone(),
-                                Range::new(start, e.pos),
-                                self.source_id,
-                            )),
-                            Box::new(e),
-                        )));
-                    }
-                };
-
-                self.consume_char();
-                let end = self.get_pos();
-
-                let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
-
-                Some(RVToken::new(
-                    TokenType::String(string_str.clone()),
-                    actual_string,
-                    Range::new(start, end),
-                    self.source_id,
-                ))
-            }
-            Some('\'') => {
-                let start = self.get_pos();
-                self.consume_char();
-
-                let Some(c) = self.current() else {
-                    let end = self.get_pos();
-                    return Some(self.invalid_string(
-                        '\''.to_string(),
-                        StringLexErrorType::Unclosed,
-                        start,
-                        end,
-                    ));
-                };
-
-                // Get the character in the quote
-                let c = match c {
-                    '\\' => {
-                        if let Some(ec) = self.escape_code() {
-                            ec
-                        } else {
-                            // Invalid escape sequence
-                            // Try to find the end of the string on this line. If not found,
-                            // produce an unclosed error. If found, produce an invalid escape sequence
-                            // error.
-                            while let Some(current) = self.current() {
-                                if current == '\n' {
-                                    let pos = self.get_range();
-                                    return Some(self.invalid_string(
-                                        "\n".to_string(),
-                                        StringLexErrorType::ContainsNewline,
-                                        *pos.start(),
-                                        *pos.end(),
-                                    ));
-                                }
-                                self.consume_char();
-                                if current == '\'' {
-                                    let end = self.get_pos();
-                                    let actual_string =
-                                        self.get_between(start.raw_index(), end.raw_index())?;
-                                    return Some(self.invalid_string(
-                                        actual_string,
-                                        StringLexErrorType::InvalidEscapeSequence,
-                                        start,
-                                        end,
-                                    ));
-                                }
-                            }
-                            let end = self.get_pos();
-                            let actual_string =
-                                self.get_between(start.raw_index(), end.raw_index())?;
-                            return Some(self.invalid_string(
-                                actual_string,
-                                StringLexErrorType::Unclosed,
-                                start,
-                                end,
-                            ));
-                        }
-                    }
-                    '\n' => {
-                        let pos = self.get_range();
-                        return Some(self.invalid_string(
-                            "\n".to_string(),
-                            StringLexErrorType::ContainsNewline,
-                            *pos.start(),
-                            *pos.end(),
-                        ));
-                    }
-                    c => c,
-                };
-
-                // Ensure that the next character is the closing quote
-                self.consume_char();
-                let Some(eq) = self.current() else {
-                    let end = self.get_pos();
-                    let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
-                    return Some(self.invalid_string(
-                        actual_string,
-                        StringLexErrorType::Unclosed,
-                        start,
-                        end,
-                    ));
-                };
-
-                if eq != '\'' {
-                    // The character is unclosed
-                    let end = self.get_pos();
-                    let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
-                    return Some(self.invalid_string(
-                        actual_string,
-                        StringLexErrorType::Unclosed,
-                        start,
-                        end,
-                    ));
-                }
-
-                self.consume_char();
-                let end = self.get_pos();
-                let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
-
-                Some(RVToken::new(
-                    TokenType::Char(c),
-                    actual_string,
-                    Range::new(start, end),
-                    self.source_id,
-                ))
-            }
-            Some('%') => {
-                // %hi or %lo
-                let start = self.get_pos();
-                self.consume_char();
-                if let (Some('h'), Some('i')) = (self.peek_char(0), self.peek_char(1)) {
-                    self.consume_char();
-                    self.consume_char();
-                    let end = self.get_pos();
-                    Some(RVToken::new(
-                        TokenType::PercentHigh,
-                        "%hi".to_string(),
-                        Range::new(start, end),
-                        self.source_id,
-                    ))
-                } else if let (Some('l'), Some('o')) = (self.peek_char(0), self.peek_char(1)) {
-                    self.consume_char();
-                    self.consume_char();
-                    let end = self.get_pos();
-                    Some(RVToken::new(
-                        TokenType::PercentLow,
-                        "%lo".to_string(),
-                        Range::new(start, end),
-                        self.source_id,
-                    ))
-                } else {
-                    let end = self.get_pos();
-                    return Some(Err(LexError::UnexpectedToken(Box::new(RVToken::new(
-                        TokenType::Symbol("%".to_string()),
-                        "%".to_string(),
-                        Range::new(start, end),
-                        self.source_id,
-                    )))));
-                }
-            }
-            Some('+') => {
-                // Match +xyz expressions; e.g. %hi(label+43)
-                let start = self.get_pos();
-                self.consume_char();
-                let mut number_str = String::new();
-                self.skip_ws();
-
-                while let Some(current) = self.current() {
-                    if !current.is_ascii_digit() {
-                        break;
-                    }
-                    number_str.push(current);
-                    self.consume_char();
-                }
-
-                assert_ne!(number_str, "");
-
-                let number = u32::from_str(number_str.as_str()).unwrap();
-                let end = self.get_pos();
-                Some(RVToken::new(
-                    TokenType::Plus(number),
-                    self.get_between(start.raw_index(), end.raw_index())?,
-                    Range::new(start, end),
-                    self.source_id,
-                ))
-            }
-            _ => {
-                // symbol or label
-
-                // If a label marks an instruction, it is
-                // a label Token. If it is used to jump to
-                // some point, it is a Symbol.
-                let start = self.get_pos();
-                let mut symbol_str: String = String::new();
-
-                while let Some(current) = self.current() {
-                    if !Self::is_symbol_item(current) {
-                        break;
-                    }
-                    symbol_str.push(current);
-                    self.consume_char();
-                }
-
-                // A character that cannot start any token (for example `?`, `*`
-                // or a non-ASCII letter): report it and move past it.
-                if symbol_str.is_empty() {
-                    if let Some(current) = self.current() {
-                        self.consume_char();
-                        let end = self.get_pos();
-                        return Some(Err(LexError::UnexpectedToken(Box::new(RVToken::new(
-                            TokenType::Symbol(current.to_string()),
-                            current.to_string(),
-                            Range::new(start, end),
-                            self.source_id,
-                        )))));
-                    }
-                    return None;
-                }
-
-                if self.current() == Some(':') {
-                    self.consume_char();
-                    let end = self.get_pos();
-
-                    return Some(Ok(RVToken::new(
-                        TokenType::Label(symbol_str.clone()),
-                        symbol_str.clone() + ":",
-                        Range::new(start, end),
-                        self.source_id,
-                    )));
-                }
-
-                let end = self.get_pos();
-
-                if symbol_str == "." {
-                    return self.next();
-                }
-                Some(RVToken::new(
-                    TokenType::Symbol(symbol_str.clone()),
-                    symbol_str,
-                    Range::new(start, end),
-                    self.source_id,
-                ))
-            }
+        let token = match self.current()? {
+            '\n' => Ok(self.lex_single_char(TokenType::Newline)),
+            '(' => Ok(self.lex_single_char(TokenType::LParen)),
+            ')' => Ok(self.lex_single_char(TokenType::RParen)),
+            '#' => Ok(self.lex_comment()),
+            '"' => self.lex_string()?,
+            '\'' => self.lex_char()?,
+            '%' => self.lex_relocation_operator(),
+            '+' => Ok(self.lex_label_offset()?),
+            _ => self.lex_symbol_or_label()?,
         };
 
-        match token {
-            Some(t) => {
-                // TODO: remove these debug asserts once we fix the get_pos() function
-                debug_assert_eq!(
-                    t.range().start().zero_idx_line(),
-                    t.range().end().zero_idx_line()
-                );
-                debug_assert!(
-                    t.range().start().zero_idx_column() <= t.range().end().zero_idx_column()
-                );
-                Some(Ok(t))
-            }
-            None => None,
+        if let Ok(t) = &token {
+            // TODO: remove these debug asserts once we fix the get_pos() function
+            debug_assert_eq!(
+                t.range().start().zero_idx_line(),
+                t.range().end().zero_idx_line()
+            );
+            debug_assert!(t.range().start().zero_idx_column() <= t.range().end().zero_idx_column());
         }
+        Some(token)
     }
 }
 
