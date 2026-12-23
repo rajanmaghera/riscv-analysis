@@ -23,6 +23,8 @@ use serde::Deserialize;
 use std::mem;
 use std::str::FromStr;
 
+const UPPER_IMM_SHIFT: i32 = 12;
+
 #[derive(Deserialize, Clone)]
 pub struct RVDocument {
     pub uri: String,
@@ -530,9 +532,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             let rd = parser.get_reg()?;
                             let mut imm = parser.get_imm()?;
                             if let Some(value) = imm.get().value() {
-                                let new_imm = Imm::new(value << 12);
-                                // shift left by 12
-                                *imm.get_mut() = new_imm;
+                                *imm.get_mut() = Imm::new(value << UPPER_IMM_SHIFT);
                             }
                             let raw_token = parser.take_raw_token()?;
                             Ok(RVInstructionNode::new_iarith(

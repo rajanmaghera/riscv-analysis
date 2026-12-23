@@ -44,15 +44,15 @@ impl FromStr for LabelString {
             return Err(());
         }
 
-        // ensure string only contains safe characters (including numbers)
-        if !s
-            .chars()
-            .all(|c| c.is_ascii_digit() || c.is_alphabetic() || c == '_' || c == '.' || c == '$')
-        {
+        if !s.chars().all(is_label_char) {
             return Err(());
         }
         Ok(LabelString(s.to_string()))
     }
+}
+
+fn is_label_char(c: char) -> bool {
+    c.is_ascii_digit() || c.is_alphabetic() || c == '_' || c == '.' || c == '$'
 }
 
 impl Display for LabelString {

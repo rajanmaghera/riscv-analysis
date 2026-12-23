@@ -156,7 +156,7 @@ impl DiagnosticMessage for ParseError {
                     StringLexErrorType::Unclosed => {
                         "String is missing closing quote".to_string()
                     }
-                    StringLexErrorType::Newline => {
+                    StringLexErrorType::ContainsNewline => {
                         "String spans multiple lines".to_string()
                     }
                 }

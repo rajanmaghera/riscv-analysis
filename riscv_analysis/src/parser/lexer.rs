@@ -14,7 +14,7 @@ use super::{Range, TokenType};
 pub enum StringLexErrorType {
     InvalidEscapeSequence,
     Unclosed,
-    Newline,
+    ContainsNewline,
 }
 
 #[derive(Clone, Debug)]
@@ -213,24 +213,18 @@ impl RVLexer {
     /// Returns None if the code doesn't define a valid unicode character. The
     /// escape code is lexed into a single unicode character.
     fn unicode_code(&mut self) -> Option<char> {
-        let chars = vec![
+        let chars = [
             self.peek_char(2)?,
             self.peek_char(3)?,
             self.peek_char(4)?,
             self.peek_char(5)?,
         ];
 
-        // Convert to a codepoint number
-        let code_number: Option<u32> = {
-            let mut acc = 0;
-            for c in chars {
-                acc *= 16;
-                acc += c.to_digit(16)?;
-            }
-            Some(acc)
-        };
+        let code_point = chars
+            .iter()
+            .try_fold(0, |acc, c| Some(acc * 16 + c.to_digit(16)?))?;
 
-        let c = char::from_u32(code_number?)?;
+        let c = char::from_u32(code_point)?;
         self.skip_char(4);
         Some(c)
     }
@@ -276,11 +270,10 @@ impl RVLexer {
                 return Ok(acc);
             }
 
-            // All strings must be on a single line
             if current == '\n' {
                 return Err(StringLexError::new(
                     self.get_pos(),
-                    StringLexErrorType::Newline,
+                    StringLexErrorType::ContainsNewline,
                 ));
             }
 
@@ -414,7 +407,7 @@ impl Iterator for RVLexer {
                                 let pos = self.get_range();
                                 return Some(self.invalid_string(
                                     "\n".to_string(),
-                                    StringLexErrorType::Newline,
+                                    StringLexErrorType::ContainsNewline,
                                     *pos.start(),
                                     *pos.end(),
                                 ));
@@ -488,7 +481,7 @@ impl Iterator for RVLexer {
                                     let pos = self.get_range();
                                     return Some(self.invalid_string(
                                         "\n".to_string(),
-                                        StringLexErrorType::Newline,
+                                        StringLexErrorType::ContainsNewline,
                                         *pos.start(),
                                         *pos.end(),
                                     ));
@@ -521,7 +514,7 @@ impl Iterator for RVLexer {
                         let pos = self.get_range();
                         return Some(self.invalid_string(
                             "\n".to_string(),
-                            StringLexErrorType::Newline,
+                            StringLexErrorType::ContainsNewline,
                             *pos.start(),
                             *pos.end(),
                         ));
@@ -712,7 +705,7 @@ mod tests {
 
     fn tokenize<S: Into<String>>(input: S) -> Vec<TokenType> {
         RVLexer::new(input, uuid::Uuid::nil())
-            .map(|x| x.unwrap().token_type().clone()) // All tokens should be valid
+            .map(|x| x.expect("all tokens should be valid").token_type().clone())
             .collect()
     }
 
@@ -980,7 +973,7 @@ mod tests {
             Err(err) if matches!(
                 err,
                 LexError::InvalidString(_info, sub)
-                    if sub.kind == StringLexErrorType::Newline
+                    if sub.kind == StringLexErrorType::ContainsNewline
             )
         ));
 
@@ -1073,7 +1066,7 @@ mod tests {
             Err(err) if matches!(
                 err,
                 LexError::InvalidString(_info, sub)
-                    if sub.kind == StringLexErrorType::Newline
+                    if sub.kind == StringLexErrorType::ContainsNewline
             )
         ));
 
