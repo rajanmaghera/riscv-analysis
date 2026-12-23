@@ -16,14 +16,8 @@ pub use dead_value::*;
 mod garbage_input_value;
 pub use garbage_input_value::*;
 
-mod callee_saved_garbage_read;
-pub use callee_saved_garbage_read::*;
-
 mod callee_saved_register;
 pub use callee_saved_register::*;
-
-mod lost_callee_saved_register;
-pub use lost_callee_saved_register::*;
 
 mod stack;
 pub use stack::*;
