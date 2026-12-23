@@ -25,7 +25,8 @@ impl Imm {
         Imm(ImmType::Constant(value))
     }
 
-    #[must_use] pub fn new_unknown() -> Self {
+    #[must_use]
+    pub fn new_unknown() -> Self {
         Imm(ImmType::Unknown)
     }
 
