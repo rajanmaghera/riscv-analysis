@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::{rc::Rc, vec};
 
 struct MarkData {
-    pub found: RegisterSet,
+    pub written_registers: RegisterSet,
     pub instructions: Vec<Rc<CfgNode>>,
     pub returns: HashSet<Rc<CfgNode>>,
 }
@@ -16,7 +16,7 @@ pub struct FunctionMarkupPass;
 
 impl FunctionMarkupPass {
     fn mark_reachable(cfg: &Cfg, entry: &Rc<CfgNode>, func: &Rc<Function>) -> MarkData {
-        let mut defs = RegisterSet::new(); // Registers this function writes to
+        let mut written_registers = RegisterSet::new();
         let mut returns = HashSet::new();
         let mut instructions = Vec::new();
 
@@ -25,7 +25,7 @@ impl FunctionMarkupPass {
             node.insert_function(Rc::clone(func));
 
             for dest in node.writes_to() {
-                defs |= dest.get_cloned();
+                written_registers |= dest.get_cloned();
             }
 
             if node.is_function_return() {
@@ -34,7 +34,7 @@ impl FunctionMarkupPass {
         }
 
         MarkData {
-            found: defs,
+            written_registers,
             instructions,
             returns,
         }
@@ -82,7 +82,7 @@ impl GenerationPass for FunctionMarkupPass {
 
             let data = Self::mark_reachable(cfg, entry, &func);
             #[allow(unused_must_use)]
-            func.set_defs(data.found);
+            func.set_defs(data.written_registers);
             #[allow(unused_must_use)]
             func.set_nodes(data.instructions);
             #[allow(unused_must_use)]
@@ -149,8 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn no_function() {
-        // There is no JAL to `main`, so it is not a function.
+    fn label_never_called_is_not_a_function() {
         let input = "\
             main:                       \n\
                 li      a0, 1234        \n\
@@ -289,8 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn interleaved_source() {
-        // Two functions have interleaved sources, but share no code
+    fn interleaved_functions_share_no_code() {
         let input = "\
             main:                       \n\
                 jal     fn_a            \n\

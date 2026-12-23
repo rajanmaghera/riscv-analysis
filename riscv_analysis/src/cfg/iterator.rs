@@ -66,18 +66,10 @@ impl<'a> Iterator for CfgBreadthFirstIterator<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         while let Some(node) = self.queue.pop_front() {
-            // Skip over nodes we have already visited
-            if self.visited.contains(node) {
+            if !self.visited.insert(node) {
                 continue;
             }
-
-            self.visited.insert(node);
-
-            // Add all successor nodes to the queue
-            for suc in self.cfg.get_nexts(node) {
-                self.queue.push_back(suc);
-            }
-
+            self.queue.extend(self.cfg.get_nexts(node));
             return Some(node);
         }
 
@@ -111,7 +103,6 @@ mod tests {
         let cfg = gen_cfg(input);
         let mut iterator = cfg.iter_source();
 
-        iterator.next(); // There is a program entry node by default
         assert_eq!(iterator.next(), None);
     }
 
