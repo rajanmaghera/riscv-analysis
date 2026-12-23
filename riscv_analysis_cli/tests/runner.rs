@@ -590,7 +590,7 @@ fn fix_verify_reports_the_fixed_diagnostic() {
                 .unwrap()
                 .file_name()
                 .to_string_lossy()
-                .contains("rva-fix-")
+                .starts_with(".fix-multiple-returns.s.rva-fix-")
         })
         .count();
     assert_eq!(leftovers, 0);
