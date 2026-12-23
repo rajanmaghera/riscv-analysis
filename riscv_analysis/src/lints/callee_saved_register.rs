@@ -444,6 +444,7 @@ impl LintPass for CalleeSavedRegisterPass {
         "callee-saved-register"
     }
 
+    #[allow(clippy::too_many_lines)]
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         let registers_to_check = RVRegister::callee_saved_set();
         for func in cfg.get_all_functions() {

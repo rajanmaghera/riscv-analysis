@@ -1290,7 +1290,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
 
                 if let Ok(directive) = DirectiveToken::from_str(s) {
                     return match directive {
-                        DirectiveToken::Align => {
+                        DirectiveToken::Align | DirectiveToken::Space => {
                             let _ = parser.get_imm()?;
                             Err(LexError::IgnoredWithoutWarning)
                         }
@@ -1391,10 +1391,6 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                         DirectiveToken::Include => {
                             let filename = parser.get_string()?;
                             Err(LexError::IncludeFile(Box::new(filename)))
-                        }
-                        DirectiveToken::Space => {
-                            let _ = parser.get_imm()?;
-                            Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Text => {
                             parser.current_segment = Segment::Text;
