@@ -1,0 +1,5 @@
+# In tests, a panic is how an assertion fails, so indexing, expect() and
+# panics in tests are allowed. Library code still denies them (lib.rs).
+allow-indexing-slicing-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

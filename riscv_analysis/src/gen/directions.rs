@@ -62,12 +62,9 @@ impl GenerationPass for NodeDirectionPass {
 mod test {
     use super::*;
     use crate::parser::ProgramEntryType;
-    use crate::{
-        parser::RVStringParser,
-        passes::{CfgError, GenerationPass},
-    };
+    use crate::{parser::RVStringParser, passes::GenerationPass};
 
-    fn run_pass(text: &str) -> Result<Cfg, Box<CfgError>> {
+    fn run_pass(text: &str) -> Cfg {
         let parser_output = RVStringParser::parse_from_text(text);
         assert_eq!(parser_output.errors.len(), 0);
         let mut cfg = Cfg::new(
@@ -77,8 +74,8 @@ mod test {
             &ProgramEntryType::FirstInstruction,
         )
         .unwrap();
-        NodeDirectionPass::run(&mut cfg)?;
-        Ok(cfg)
+        NodeDirectionPass::run(&mut cfg).unwrap();
+        cfg
     }
 
     #[test]
@@ -87,7 +84,7 @@ mod test {
             main:       \n\
             li a7, 10   \n\
             ecall       \n";
-        let cfg = run_pass(input).unwrap();
+        let cfg = run_pass(input);
         let nodes = cfg.nodes();
         assert_eq!(nodes.len(), 2);
         assert_eq!(nodes[0].labels().len(), 1);

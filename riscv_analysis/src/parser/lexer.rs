@@ -1110,7 +1110,6 @@ mod tests {
         let input = "'\\a'";
         let tokens = tokenize_err(input);
 
-        println!("{tokens:?}");
         assert_eq!(tokens.len(), 1);
 
         assert!(matches!(

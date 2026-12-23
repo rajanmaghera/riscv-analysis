@@ -280,7 +280,7 @@ mod test {
 
     #[test]
     fn i32_min() {
-        assert_eq!(Imm::from_str("-2147483648"), Ok(Imm::new(-2147483648)));
-        assert_eq!(Imm::from_str("0x80000000"), Ok(Imm::new(-2147483648)));
+        assert_eq!(Imm::from_str("-2147483648"), Ok(Imm::new(i32::MIN)));
+        assert_eq!(Imm::from_str("0x80000000"), Ok(Imm::new(i32::MIN)));
     }
 }

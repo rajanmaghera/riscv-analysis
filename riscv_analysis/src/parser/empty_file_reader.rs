@@ -103,10 +103,10 @@ mod test {
             .expect("File reading should not fail");
         assert_eq!(contents, text);
 
-        let text = reader
+        let read_back = reader
             .get_text(uuid)
             .expect("File path should exist in reader");
-        assert_eq!(text, "Hello, world!");
+        assert_eq!(read_back, "Hello, world!");
 
         let filename = reader
             .get_filename(uuid)
@@ -128,11 +128,12 @@ mod test {
         let text = "Hello, world!";
         let mut reader = EmptyFileReader::new(text);
 
-        let result = reader.import_file(EmptyFileReader::get_file_path(), Some(Uuid::new_v4()));
-        assert!(matches!(result, Err(FileReaderError::Unexpected)));
+        let random_parent =
+            reader.import_file(EmptyFileReader::get_file_path(), Some(Uuid::new_v4()));
+        assert!(matches!(random_parent, Err(FileReaderError::Unexpected)));
 
-        let result = reader.import_file(EmptyFileReader::get_file_path(), Some(Uuid::nil()));
-        assert!(matches!(result, Err(FileReaderError::Unexpected)));
+        let nil_parent = reader.import_file(EmptyFileReader::get_file_path(), Some(Uuid::nil()));
+        assert!(matches!(nil_parent, Err(FileReaderError::Unexpected)));
     }
 
     #[test]
@@ -145,9 +146,9 @@ mod test {
             .expect("File reading should not fail");
         assert_eq!(contents, text);
 
-        let text = reader
+        let read_back = reader
             .get_text(uuid)
             .expect("File path should exist in reader");
-        assert_eq!(text, "");
+        assert_eq!(read_back, "");
     }
 }
