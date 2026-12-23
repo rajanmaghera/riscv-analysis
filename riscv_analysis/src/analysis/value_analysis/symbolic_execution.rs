@@ -80,18 +80,13 @@ fn operate_arithmetic_on_value_types(op: &MathOp, a: Value, b: Value) -> Value {
 ///
 /// This execution function is independent of calling conventions; it only does what the
 /// execution of the instruction actually does. This MUST be a monotonic function.
-///
-/// # Panics
-///
-/// Panics if there is a programmer error
 #[allow(clippy::too_many_lines)]
 pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNode) {
     match instruction {
         RVInstructionNode::Arith(arith) => {
             let a = map.get(&Location::Register(*arith.rs1.get()));
             let b = map.get(&Location::Register(*arith.rs2.get()));
-            let output =
-                operate_arithmetic_on_value_types(&instruction.inst().math_op().unwrap(), a, b);
+            let output = arithmetic_result(instruction, a, b);
             map.insert(&Location::Register(*arith.rd.get()), output);
         }
         RVInstructionNode::IArith(iarith) => {
@@ -104,8 +99,7 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             let output = if instruction.inst() == RVInst::Lui {
                 b
             } else {
-                // TODO remove panic
-                operate_arithmetic_on_value_types(&instruction.inst().math_op().unwrap(), a, b)
+                arithmetic_result(instruction, a, b)
             };
 
             map.insert(&Location::Register(*iarith.rd.get()), output);
@@ -221,6 +215,15 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
     }
 }
 
+fn arithmetic_result(instruction: &RVInstructionNode, a: Value, b: Value) -> Value {
+    instruction
+        .inst()
+        .math_op()
+        .map_or(Value::UnknownConst, |op| {
+            operate_arithmetic_on_value_types(&op, a, b)
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,5 +259,31 @@ mod tests {
             map.get(&Location::Register(RVRegister::X10)),
             Value::Const(0x1234_5678)
         );
+    }
+
+    #[test]
+    fn word_instructions_compute_like_their_32_bit_versions() {
+        let map = execute(
+            "li t0, -8\nli t1, 2\naddiw a0, t0, 3\naddw a1, t0, t0\nslliw a2, t0, 1\n\
+             sllw a3, t0, t1\nsrliw a4, t0, 28\nsrlw a5, t0, t1\nsraiw a6, t0, 1\n\
+             sraw a7, t0, t1\n",
+        );
+        let expected = [
+            (RVRegister::X10, -5),
+            (RVRegister::X11, -16),
+            (RVRegister::X12, -16),
+            (RVRegister::X13, -32),
+            (RVRegister::X14, 0xf),
+            (RVRegister::X15, 0x3fff_fffe),
+            (RVRegister::X16, -4),
+            (RVRegister::X17, -2),
+        ];
+        for (reg, value) in expected {
+            assert_eq!(
+                map.get(&Location::Register(reg)),
+                Value::Const(value),
+                "{reg}"
+            );
+        }
     }
 }
