@@ -108,7 +108,6 @@ impl RVLexer {
             end.range().end().zero_idx_line()
         );
         assert_eq!(start.file(), end.file());
-        // Create a new token that has the start and ends
         let new_token = RawToken::new(
             self.get_between(
                 start.range().start().raw_index(),
@@ -131,9 +130,7 @@ impl RVLexer {
     /// This function will update the current character and the position
     /// of the Lexer struct.
     fn consume_char(&mut self) {
-        // Get the next character
         if let Some(ch) = self.current() {
-            // Update the position
             if ch == '\n' {
                 self.row += 1;
                 self.col = 0;
@@ -287,7 +284,6 @@ impl RVLexer {
                 ));
             }
 
-            // Check if this is an escape sequence
             if current == '\\' {
                 match self.escape_code() {
                     Some(ec) => acc.push(ec),
@@ -298,15 +294,12 @@ impl RVLexer {
                         ))
                     }
                 }
-            }
-            // Otherwise, add the character
-            else {
+            } else {
                 acc.push(current);
             }
             self.consume_char();
         }
 
-        // If we run out of characters, we have an un-closed string
         Err(StringLexError::new(
             self.get_pos(),
             StringLexErrorType::Unclosed,
@@ -407,7 +400,7 @@ impl Iterator for RVLexer {
             Some('"') => {
                 // string
                 let start = self.get_pos();
-                self.consume_char(); // Skip the first quote
+                self.consume_char();
 
                 let string_str = match self.acc_string() {
                     Ok(s) => s,
@@ -454,7 +447,7 @@ impl Iterator for RVLexer {
                     }
                 };
 
-                self.consume_char(); // Skip final '"'
+                self.consume_char();
                 let end = self.get_pos();
 
                 let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
@@ -467,14 +460,13 @@ impl Iterator for RVLexer {
                 ))
             }
             Some('\'') => {
-                // Consume initial quote '
                 let start = self.get_pos();
                 self.consume_char();
 
                 let Some(c) = self.current() else {
                     let end = self.get_pos();
                     return Some(self.invalid_string(
-                        '\''.to_string(), // Empty string, since we are at EOF
+                        '\''.to_string(),
                         StringLexErrorType::Unclosed,
                         start,
                         end,
@@ -483,7 +475,6 @@ impl Iterator for RVLexer {
 
                 // Get the character in the quote
                 let c = match c {
-                    // Is an escape code
                     '\\' => {
                         if let Some(ec) = self.escape_code() {
                             ec
@@ -526,7 +517,6 @@ impl Iterator for RVLexer {
                             ));
                         }
                     }
-                    // Can't have a literal newline in a character
                     '\n' => {
                         let pos = self.get_range();
                         return Some(self.invalid_string(
@@ -536,14 +526,12 @@ impl Iterator for RVLexer {
                             *pos.end(),
                         ));
                     }
-                    // Otherwise, return the character as is
                     c => c,
                 };
 
                 // Ensure that the next character is the closing quote
                 self.consume_char();
                 let Some(eq) = self.current() else {
-                    // The character is unclosed
                     let end = self.get_pos();
                     let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
                     return Some(self.invalid_string(
@@ -566,7 +554,6 @@ impl Iterator for RVLexer {
                     ));
                 }
 
-                // Return the character
                 self.consume_char();
                 let end = self.get_pos();
                 let actual_string = self.get_between(start.raw_index(), end.raw_index())?;
@@ -671,9 +658,8 @@ impl Iterator for RVLexer {
                     return None;
                 }
 
-                // If the next char is ':', this is a label
                 if self.current() == Some(':') {
-                    self.consume_char(); // Consume ":"
+                    self.consume_char();
                     let end = self.get_pos();
 
                     return Some(Ok(RVToken::new(
@@ -877,7 +863,7 @@ mod tests {
                 TokenType::Symbol("a0".into()),
                 TokenType::Symbol("a0".into()),
                 TokenType::Symbol("a1".into()),
-                TokenType::Newline, // ERROR HERE
+                TokenType::Newline,
                 TokenType::Label("my_block".to_string()),
                 TokenType::Symbol("add".into()),
                 TokenType::Symbol("s0".into()),
@@ -918,7 +904,7 @@ mod tests {
                 TokenType::Symbol("a0".into()),
                 TokenType::Symbol("a0".into()),
                 TokenType::Symbol("a1".into()),
-                TokenType::Newline, // ERROR HERE
+                TokenType::Newline,
                 TokenType::Label("my_block".to_string()),
                 TokenType::Newline,
                 TokenType::Symbol("add".into()),
@@ -959,7 +945,6 @@ mod tests {
 
         assert_eq!(tokens.len(), 2);
 
-        // First token should be "Good string"
         assert!(matches!(
             &tokens[0],
             Ok(info) if matches!(
@@ -968,7 +953,6 @@ mod tests {
             )
         ));
 
-        // Second token should have failed
         assert!(matches!(
             &tokens[1],
             Err(err) if matches!(

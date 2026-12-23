@@ -40,7 +40,6 @@ impl FromStr for LabelString {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        // ensure labelstring cannot be a register
         if RVRegister::from_str(s).is_ok() {
             return Err(());
         }

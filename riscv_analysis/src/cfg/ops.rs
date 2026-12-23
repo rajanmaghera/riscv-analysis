@@ -21,7 +21,6 @@ pub enum MathOp {
     Remu,
 }
 
-// impl Inst -> MathOp
 impl RVInst {
     #[must_use]
     pub fn math_op(self) -> Option<MathOp> {
@@ -90,12 +89,10 @@ impl MathOp {
             // - divu: 2^32 - 1
             // - rem:  x
             // - remu: x
-            MathOp::Div => {
-                match y {
-                    0 => -1, // 2^32 - 1 as i32
-                    _ => x / y,
-                }
-            }
+            MathOp::Div => match y {
+                0 => -1,
+                _ => x / y,
+            },
             MathOp::Divu => match y {
                 0 => -1,
                 #[allow(clippy::cast_possible_wrap)]

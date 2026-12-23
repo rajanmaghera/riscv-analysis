@@ -150,7 +150,6 @@ impl Cfg {
             return Err(Box::new(CfgError::LabelsNotDefined(undefined_labels)));
         }
 
-        // If the program entry is a label, return an error if the label does not exist
         if let ProgramEntryType::LookForLabel(name) = &program_entry {
             if !defined_labels.contains(name) {
                 return Err(Box::new(CfgError::LabelsNotDefined(HashSet::from([
@@ -166,7 +165,6 @@ impl Cfg {
                 ProgramEntryType::None => false,
             };
 
-            // Check if this node's label has already been defined
             for label in node.label_names() {
                 if labels.keys().any(|x| x == label.as_str()) {
                     return Err(Box::new(CfgError::DuplicateLabel(label.clone())));
@@ -182,13 +180,10 @@ impl Cfg {
                 .next()
                 .is_some();
 
-            // Get a copy of the node's labels
             let current_labels = node.label_names().cloned().collect::<HashSet<_>>();
 
-            // Create the new node
             let new_node = Rc::new(CfgNode::new(node, is_function_call, is_program_entry));
 
-            // Add the node to the labels map
             for label in current_labels {
                 labels.insert(label.to_string(), Rc::clone(&new_node));
             }
@@ -241,10 +236,8 @@ impl Cfg {
     ) -> Vec<RegisterToken> {
         let mut queue = VecDeque::new();
         let mut ranges = Vec::new();
-        // push the previous nodes onto the queue
         queue.extend(self.get_prevs(node.as_ref()).cloned());
 
-        // keep track of visited nodes
         #[allow(clippy::mutable_key_type)]
         let mut visited = HashSet::new();
         visited.insert(Rc::clone(node));
@@ -322,10 +315,8 @@ impl Cfg {
             return ranges;
         }
 
-        // push the next nodes onto the queue
         queue.extend(self.get_nexts(node.as_ref()).cloned());
 
-        // keep track of visited nodes
         #[allow(clippy::mutable_key_type)]
         let mut visited = HashSet::new();
         visited.insert(Rc::clone(node));

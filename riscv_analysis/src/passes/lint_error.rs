@@ -117,7 +117,6 @@ impl From<&LintError> for SeverityLevel {
     }
 }
 
-// implement display for passerror
 impl std::fmt::Display for LintError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {

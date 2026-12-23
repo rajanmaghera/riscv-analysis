@@ -82,7 +82,6 @@ impl FromStr for DirectiveToken {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        // ensure first char is a "."
         match s.to_lowercase().as_str() {
             ".align" => Ok(DirectiveToken::Align),
             ".ascii" => Ok(DirectiveToken::Ascii),

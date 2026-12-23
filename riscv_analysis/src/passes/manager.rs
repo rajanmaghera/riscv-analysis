@@ -98,7 +98,6 @@ impl Manager {
         program_entry: &ProgramEntryType,
         timings: &mut PhaseTimings,
     ) -> Result<Cfg, Box<CfgError>> {
-        // Combine interrupt call names and input function call names
         let predefined = parser_output.extra_labels.clone();
         let mut cfg = timings.time("cfg", || -> Result<Cfg, Box<CfgError>> {
             let mut cfg = Cfg::new(

@@ -123,7 +123,6 @@ impl<T: FileReader> RVFileParser<T> {
         let mut extra_labels = HashSet::new();
         let mut include_strings = HashSet::new();
 
-        // import base lexer
         let (id, source) = self.reader.import_file(base, None)?;
         let lexer = RVLexer::new(source, id);
         self.lexer_stack.push(RVParser::new(lexer));
@@ -1408,7 +1407,6 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                     };
                 }
 
-                // Unknown symbol; if it begins with a period, assume it is a directive
                 if s.starts_with('.') {
                     Err(LexError::UnknownDirective(Box::new(next_node.clone())))
                 } else {
@@ -1432,7 +1430,6 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
             | TokenType::PercentHigh
             | TokenType::PercentLow
             | TokenType::Plus(_) => Err(LexError::UnexpectedToken(Box::new(next_node))),
-            // Skip comment token
             TokenType::Comment(_) => Err(LexError::IgnoredWithoutWarning),
         }
     }

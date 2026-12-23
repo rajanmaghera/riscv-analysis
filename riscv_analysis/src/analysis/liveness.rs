@@ -32,7 +32,6 @@ impl GenerationPass for LivenessPass {
                     };
                     changed |= node.set_live_out(live_out);
                 } else {
-                    // live_out[n] = U live_in[s] for all s in next[n]
                     let live_out = cfg
                         .get_nexts(node.as_ref())
                         .map(|x| x.live_in())
@@ -88,7 +87,6 @@ impl GenerationPass for LivenessPass {
                         | args;
                     changed |= node.set_live_in(live_in);
                 } else {
-                    // live_in[n] = gen[n] U (live_out[n] - kill[n])
                     let live_in = (node.live_out() - node.kill_reg()) | node.gen_reg();
                     changed |= node.set_live_in(live_in);
                 }
@@ -113,9 +111,6 @@ impl LivenessPass {
         function_name_return: impl Iterator<Item = (LabelStringToken, RegisterSet, RegisterSet)>,
     ) {
         for (func_name, _arguments, returns) in function_name_return {
-            // For each call site that calls this function, union
-
-            // For each given function, union the live_out set to the input list of return registers
             if let Some(func) = cfg.get_function(&func_name) {
                 for exit_node in func.exits().iter() {
                     #[allow(unused_must_use)]

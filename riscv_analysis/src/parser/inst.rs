@@ -63,7 +63,7 @@ pub enum IArithType {
     Srli,
     Srliw,
     Xori,
-    Auipc, // Same as this
+    Auipc,
     Lui,
 }
 

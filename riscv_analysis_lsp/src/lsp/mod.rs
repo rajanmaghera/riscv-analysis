@@ -56,7 +56,7 @@ pub trait LSPDiag {
 impl LSPDiag for DiagnosticItem {
     fn to_lsp_diag(&self, parser: &RVFileParser<LSPFileReader>) -> LSPRVSingleDiagnostic {
         LSPRVSingleDiagnostic {
-            uri: parser.reader.get_filename(self.file).unwrap_or_default(), // Empty string by default
+            uri: parser.reader.get_filename(self.file).unwrap_or_default(),
             diagnostic: Diagnostic {
                 range: self.range.to_range(),
                 severity: Some(self.level.clone().to_severity()),
@@ -69,7 +69,7 @@ impl LSPDiag for DiagnosticItem {
                         .map(|f1| DiagnosticRelatedInformation {
                             location: Location {
                                 uri: lsp_types::Uri::from_str(
-                                    &parser.reader.get_filename(f1.file).unwrap_or_default(), // Empty string by default
+                                    &parser.reader.get_filename(f1.file).unwrap_or_default(),
                                 )
                                 .unwrap(),
                                 range: f1.range.to_range(),
@@ -140,12 +140,10 @@ impl FileReader for LSPFileReader {
             .into_iter()
             .find(|x| x.1.uri == fulluri);
 
-        // if file not found, return error
         if doc.is_none() {
             return Err(FileReaderError::InternalFileNotFound);
         }
 
-        // if file found, return lexer
         let doc = doc.unwrap();
         Ok((doc.0, doc.1.text))
     }

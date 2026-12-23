@@ -10,7 +10,6 @@ use super::{Cfg, CfgNode, RegisterSet};
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct NodeWrapper {
     pub node: RVInstructionNode,
-    // skip if empty
     #[serde(
         default,
         skip_serializing_if = "HashSet::is_empty",

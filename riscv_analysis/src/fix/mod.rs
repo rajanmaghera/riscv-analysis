@@ -202,7 +202,6 @@ fn unused_label(cfg: &Cfg, base: &str) -> String {
 /// Returns why the function was left alone when the inserted frame would
 /// change what the function does.
 pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, FixRefusal> {
-    // go to the beginning of the function
     let entry = &func.entry();
     let exits = &func.exits();
     // sorted to make the output nicer

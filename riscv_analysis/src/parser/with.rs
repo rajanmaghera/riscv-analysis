@@ -167,8 +167,6 @@ where
 
 impl<T> Eq for With<T> where T: Eq {}
 
-// Blanket implementation for into()
-
 impl From<With<RVRegister>> for RVRegister {
     fn from(with: With<RVRegister>) -> RVRegister {
         *with.get()
