@@ -92,9 +92,9 @@ mod test {
             nodes[0].labels().iter().next().unwrap().get().as_str(),
             "main"
         );
-        assert!(cfg.get_prevs(nodes[0].as_ref()).len() == 0);
-        assert!(cfg.get_nexts(nodes[0].as_ref()).len() == 1);
-        assert!(cfg.get_prevs(nodes[1].as_ref()).len() == 1);
-        assert!(cfg.get_nexts(nodes[1].as_ref()).len() == 0);
+        assert_eq!(cfg.get_prevs(nodes[0].as_ref()).len(), 0);
+        assert_eq!(cfg.get_nexts(nodes[0].as_ref()).len(), 1);
+        assert_eq!(cfg.get_prevs(nodes[1].as_ref()).len(), 1);
+        assert_eq!(cfg.get_nexts(nodes[1].as_ref()).len(), 0);
     }
 }

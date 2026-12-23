@@ -49,17 +49,15 @@ pub trait IsSomeDisplayableDiagnostic: DiagnosticLocation {
 
     /// Related information to this error, as owned items.
     fn related_items(&self) -> Vec<super::RelatedDiagnosticItem> {
-        self.get_related_information()
-            .map(|items| {
-                items
-                    .map(|item| super::RelatedDiagnosticItem {
-                        file: item.file(),
-                        range: item.range(),
-                        description: item.get_description(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.get_related_information().map_or_default(|items| {
+            items
+                .map(|item| super::RelatedDiagnosticItem {
+                    file: item.file(),
+                    range: item.range(),
+                    description: item.get_description(),
+                })
+                .collect()
+        })
     }
 }
 

@@ -77,6 +77,7 @@ impl LintPass for GarbageInputValuePass {
 mod tests {
     use super::*;
     use crate::parser::{ProgramEntryType, RVStringParser};
+    use crate::passes::DiagnosticLocation;
     use crate::passes::Manager;
 
     fn run_pass(input: &str) -> DiagnosticManager {
@@ -132,7 +133,7 @@ mod tests {
                 addi   a7, zero, 10    \n\
                 ecall                  \n";
         let lints = run_pass(input);
-        let codes: Vec<_> = lints.iter().map(|l| l.raw_text()).collect();
+        let codes: Vec<_> = lints.iter().map(DiagnosticLocation::raw_text).collect();
         assert_eq!(lints.len(), 2, "{codes:?}");
     }
 }
