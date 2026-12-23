@@ -599,7 +599,7 @@ impl Iterator for RVLexer {
                     let end = self.get_pos();
                     return Some(Err(LexError::UnexpectedToken(Box::new(RVToken::new(
                         TokenType::Symbol("%".to_string()),
-                        "&".to_string(),
+                        "%".to_string(),
                         Range::new(start, end),
                         self.source_id,
                     )))));
@@ -1115,6 +1115,16 @@ mod tests {
                 LexError::InvalidString(_info, sub)
                     if sub.kind == StringLexErrorType::InvalidEscapeSequence
             )
+        ));
+    }
+
+    #[test]
+    fn unknown_percent_operator_keeps_its_text() {
+        let tokens = tokenize_err("%xy");
+
+        assert!(matches!(
+            &tokens[0],
+            Err(LexError::UnexpectedToken(token)) if token.raw_token().raw_text() == "%"
         ));
     }
 
