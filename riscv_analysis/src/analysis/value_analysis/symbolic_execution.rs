@@ -1,7 +1,7 @@
 use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{LocValueMap, Location, MemoryRangeMap, Value};
 use crate::cfg::MathOp;
-use crate::parser::{FloatKind, RVInst, RVInstructionNode, StoreType};
+use crate::parser::{Csr, CsrI, FloatKind, RVInst, RVInstructionNode, StoreType};
 
 fn is_identity_on_right_side(op: &MathOp, y: i32) -> bool {
     match op {
@@ -218,11 +218,8 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             }
             FloatKind::Load | FloatKind::FromInt | FloatKind::Compute => {}
         },
-        RVInstructionNode::Csr(_) => {
-            panic!()
-        }
-        RVInstructionNode::CsrI(_) => {
-            panic!()
+        RVInstructionNode::Csr(Csr { rd, .. }) | RVInstructionNode::CsrI(CsrI { rd, .. }) => {
+            map.insert(&Location::Register(*rd.get()), Value::UnknownConst);
         }
     }
 }

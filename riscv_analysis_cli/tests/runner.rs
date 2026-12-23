@@ -648,3 +648,11 @@ fn result_registers_can_be_a0_and_a1() {
     let out = PathBuf::from("./sample/result-registers-a0-a1.json");
     run_test_with_args(asm, out, &["--result-registers", "a0-a1"]);
 }
+
+#[test]
+fn csr_instructions_write_an_unknown_value_to_rd() {
+    // Symbolic execution used to panic on any CSR instruction.
+    let asm = PathBuf::from("./sample/csr-instructions.s");
+    let out = PathBuf::from("./sample/csr-instructions.json");
+    run_test(asm, out);
+}
