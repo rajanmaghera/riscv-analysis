@@ -1,5 +1,8 @@
 use crate::cfg::{Cfg, CfgNode};
-use std::{collections::HashSet, rc::Rc};
+use std::{
+    collections::{HashSet, VecDeque},
+    rc::Rc,
+};
 
 /// Iterate over all nodes in the order that they appear in the source file.
 ///
@@ -42,8 +45,8 @@ impl DoubleEndedIterator for CfgSourceIterator<'_> {
 /// You must not modify the key of any CFG node during the traversal.
 pub struct CfgBreadthFirstIterator<'a> {
     cfg: &'a Cfg,
-    queue: Vec<&'a Rc<CfgNode>>, // Nodes we have seen but not visited yet
-    visited: HashSet<&'a Rc<CfgNode>>, // Nodes we have visited
+    queue: VecDeque<&'a Rc<CfgNode>>,
+    visited: HashSet<&'a Rc<CfgNode>>,
 }
 
 impl<'a> CfgBreadthFirstIterator<'a> {
@@ -52,7 +55,7 @@ impl<'a> CfgBreadthFirstIterator<'a> {
     pub fn new(cfg: &'a Cfg, start: &'a Rc<CfgNode>) -> Self {
         Self {
             cfg,
-            queue: vec![start],
+            queue: VecDeque::from([start]),
             visited: HashSet::new(),
         }
     }
@@ -62,8 +65,7 @@ impl<'a> Iterator for CfgBreadthFirstIterator<'a> {
     type Item = &'a Rc<CfgNode>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        // If the queue runs out, there are no more nodes that are reachable
-        while let Some(node) = self.queue.pop() {
+        while let Some(node) = self.queue.pop_front() {
             // Skip over nodes we have already visited
             if self.visited.contains(node) {
                 continue;
@@ -74,7 +76,7 @@ impl<'a> Iterator for CfgBreadthFirstIterator<'a> {
 
             // Add all successor nodes to the queue
             for suc in self.cfg.get_nexts(node) {
-                self.queue.push(suc);
+                self.queue.push_back(suc);
             }
 
             return Some(node);
@@ -86,8 +88,10 @@ impl<'a> Iterator for CfgBreadthFirstIterator<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::cfg::Cfg;
+    use crate::cfg::{Cfg, CfgNode};
+    use crate::gen::NodeDirectionPass;
     use crate::parser::{ProgramEntryType, RVStringParser};
+    use crate::passes::{DiagnosticLocation, GenerationPass};
 
     /// Generate the complete CFG from an input string.
     fn gen_cfg(input: &str) -> Cfg {
@@ -110,5 +114,27 @@ mod tests {
 
         iterator.next(); // There is a program entry node by default
         assert_eq!(iterator.next(), None);
+    }
+
+    #[test]
+    fn breadth_first_visits_nodes_in_order_of_distance() {
+        let input = "beq a0, zero, far\n\
+                     addi a1, a1, 1\n\
+                     addi a1, a1, 1\n\
+                     far: addi a2, a2, 1\n\
+                     li a7, 10\n\
+                     ecall\n";
+        let distance_by_line = [0, 1, 2, 1, 2, 3];
+        let mut cfg = gen_cfg(input);
+        NodeDirectionPass::run(&mut cfg).unwrap();
+        let line = |node: &CfgNode| node.node().range().start().zero_idx_line();
+        let start = cfg.iter_source().next().unwrap();
+
+        let distances: Vec<usize> = cfg
+            .iter_breadth_first(start)
+            .map(|node| distance_by_line[line(node)])
+            .collect();
+        assert_eq!(distances.len(), distance_by_line.len());
+        assert!(distances.is_sorted(), "{distances:?}");
     }
 }
