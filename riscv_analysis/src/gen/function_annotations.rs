@@ -143,7 +143,8 @@ mod tests {
             .collect()
     }
 
-    /// Get the textual representation of the instructions in a function.
+    /// Get the textual representation of the instructions in a function, as a
+    /// set: nodes cannot yet be ordered by location.
     fn function_tokens(func: &Rc<Function>) -> HashSet<String> {
         let mut nodes = HashSet::new();
         for node in func.nodes().iter() {
@@ -194,9 +195,6 @@ mod tests {
             assert_eq!(node.functions().len(), 1);
         }
 
-        // The body of the function matches
-        // NOTE: At the moment, there is no easy way to order by location, we we
-        //       simply check if all instructions are present.
         let nodes = function_tokens(&funcs["fn_a"]);
         assert_eq!(
             nodes,

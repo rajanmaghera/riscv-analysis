@@ -26,7 +26,8 @@ pub enum RVInstructionNode {
     Branch(Branch),
     Store(Store),
     Load(Load),
-    LoadAddr(LoadAddr), // Load address
+    /// The `la` pseudo-instruction.
+    LoadAddr(LoadAddr),
     Csr(Csr),
     CsrI(CsrI),
     /// A floating-point instruction, kept only for its effect on integer registers and memory.

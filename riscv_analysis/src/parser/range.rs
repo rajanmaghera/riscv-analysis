@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use super::Position;
 
+/// A span of source text. The start is inclusive and the end exclusive.
+/// A token never spans lines: a newline token ends one column past its
+/// start, on the same line.
 #[derive(Debug, PartialEq, Clone, PartialOrd, Ord, Eq, Serialize, Deserialize)]
 pub struct Range {
     start: Position,

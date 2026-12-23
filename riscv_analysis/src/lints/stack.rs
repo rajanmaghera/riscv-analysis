@@ -3,7 +3,8 @@ use crate::cfg::{Cfg, Segment};
 use crate::parser::{InstructionProperties, RVRegister};
 use crate::passes::{DiagnosticBuilder, DiagnosticCertainty, DiagnosticManager, LintPass};
 
-// Check that we know the stack position at every point in the program (aka. within scopes)
+/// Checks sp at every call: it must not be above its value on entry, and
+/// must have moved by a multiple of the alignment.
 #[non_exhaustive]
 pub struct StackPass {
     /// The alignment, in bytes, that sp must have at a call.

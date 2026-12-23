@@ -1,4 +1,4 @@
-// Type conversions for LSP
+//! Conversions to LSP types, and the file reader the language server uses.
 
 use lsp_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, Position, Range,

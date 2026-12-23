@@ -12,7 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use uuid::Uuid;
 
-// Check if the values of callee-saved registers are restored to the original value at the end of the function
+/// Checks that callee-saved registers hold their original values at every
+/// function return.
 #[non_exhaustive]
 pub struct CalleeSavedRegisterPass;
 impl CalleeSavedRegisterPass {

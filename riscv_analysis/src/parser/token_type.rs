@@ -19,7 +19,8 @@ pub enum TokenType {
     ///
     /// This is used to mark a label entry point in the code.
     /// It is used to mark the start of a function, or a jump
-    /// target.
+    /// target. A label used as an operand, such as the target of a
+    /// jump, is a `Symbol`.
     Label(String),
     /// Symbol: text not matching any special token types
     ///
@@ -30,7 +31,7 @@ pub enum TokenType {
     Symbol(String),
     /// String: text enclosed in double quotes
     String(String),
-    // Char: Single character enclosed in single quotes
+    /// Char: Single character enclosed in single quotes
     Char(char),
     /// Comment: text starting with # up until the first newline.
     /// A comment is a line of text that is ignored by
