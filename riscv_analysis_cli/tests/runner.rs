@@ -1,18 +1,25 @@
 use riscv_analysis_cli::wrapper::{DiagnosticTestCase, TestCase};
 
-use std::env;
 use std::fs;
 use std::iter::zip;
-use std::path::{absolute, PathBuf};
+use std::path::{absolute, Path, PathBuf};
 
 use assert_cmd::Command;
 
+const TESTS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests");
+
 fn rva_bin() -> Command {
-    Command::cargo_bin("rva").unwrap()
+    let mut command = Command::cargo_bin("rva").unwrap();
+    command.current_dir(TESTS_DIR);
+    command
+}
+
+fn in_tests_dir(path: impl AsRef<Path>) -> PathBuf {
+    Path::new(TESTS_DIR).join(path)
 }
 
 fn file_to_path(path: Option<String>) -> PathBuf {
-    absolute(PathBuf::from(path.unwrap())).unwrap()
+    absolute(in_tests_dir(path.unwrap())).unwrap()
 }
 
 fn diagnostic_eq(actual: &DiagnosticTestCase, expected: &DiagnosticTestCase) -> bool {
@@ -57,18 +64,13 @@ fn run_test(asm: PathBuf, results: PathBuf) {
 }
 
 fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
-    // Change the CWD to the directory of this file
-    let dir = PathBuf::from("tests/");
-    let _ = env::set_current_dir(dir);
-
     let mut bin = rva_bin();
     let cmd = bin.arg("lint").arg("--json").arg(asm).args(args);
 
-    // Compare outputs
-    let out = String::from_utf8(cmd.output().unwrap().stdout).unwrap();
-    let actual: TestCase = serde_json::from_str(&out).unwrap();
+    let actual_json = String::from_utf8(cmd.output().unwrap().stdout).unwrap();
+    let actual: TestCase = serde_json::from_str(&actual_json).unwrap();
 
-    let expected_str = fs::read_to_string(results).unwrap();
+    let expected_str = fs::read_to_string(in_tests_dir(results)).unwrap();
     let expected: TestCase = serde_json::from_str(&expected_str).unwrap();
 
     assert!(output_eq(actual, expected));
@@ -76,30 +78,24 @@ fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
 
 /// Run `rva fix` on `asm` and compare its output with the `expected` file.
 fn run_fix_test(asm: PathBuf, expected: PathBuf, args: &[&str]) {
-    let dir = PathBuf::from("tests/");
-    let _ = env::set_current_dir(dir);
-
     let mut bin = rva_bin();
     let cmd = bin.arg("fix").arg(asm).args(args);
     let out = cmd.output().unwrap();
     let actual = String::from_utf8(out.stdout).unwrap();
-    let expected = fs::read_to_string(expected).unwrap();
+    let expected = fs::read_to_string(in_tests_dir(expected)).unwrap();
     assert_eq!(actual, expected);
 }
 
 /// Run `rva fix` on `asm`, check that it refuses with `message` and leaves
 /// the program unchanged.
 fn run_fix_refusal_test(asm: PathBuf, message: &str) {
-    let dir = PathBuf::from("tests/");
-    let _ = env::set_current_dir(dir);
-
     let mut bin = rva_bin();
     let out = bin.arg("fix").arg(&asm).output().unwrap();
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert_eq!(out.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains(message), "{stderr}");
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(stdout, fs::read_to_string(asm).unwrap());
+    assert_eq!(stdout, fs::read_to_string(in_tests_dir(asm)).unwrap());
 }
 
 #[test]
@@ -194,8 +190,7 @@ fn byte_and_half_stores_at_unaligned_offsets() {
 }
 
 #[test]
-fn unaligned_store_into_saved_slot_invalidates_it() {
-    // `sb` overwrites one byte of the saved ra, so ra may not be restored.
+fn byte_store_over_saved_ra_invalidates_it() {
     let asm = PathBuf::from("./sample/byte-store-over-saved-ra.s");
     let out = PathBuf::from("./sample/byte-store-over-saved-ra.json");
     run_test(asm, out);
@@ -445,12 +440,13 @@ fn ablate_indirect_jump_reads_arguments() {
 fn timings_are_printed_as_json_on_stderr() {
     let mut bin = rva_bin();
     let output = bin
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
         .args(["lint", "--json", "--timings", "./sample/indirect-call.s"])
         .output()
         .unwrap();
-    // stdout is still the normal JSON output
-    let _: TestCase = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        serde_json::from_slice::<TestCase>(&output.stdout).is_ok(),
+        "stdout should still be the lint JSON"
+    );
     let stderr = String::from_utf8(output.stderr).unwrap();
     let timings: serde_json::Value = serde_json::from_str(stderr.trim()).unwrap();
     for phase in [
@@ -550,11 +546,7 @@ fn fix_refuses_when_the_caller_frame_is_accessed() {
 }
 
 fn fix_verify(asm: &str) -> (serde_json::Value, std::process::ExitStatus) {
-    let output = rva_bin()
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
-        .args(["fix", "--verify", asm])
-        .output()
-        .unwrap();
+    let output = rva_bin().args(["fix", "--verify", asm]).output().unwrap();
     (
         serde_json::from_slice(&output.stdout).unwrap(),
         output.status,
@@ -571,18 +563,20 @@ fn fix_verify_reports_the_fixed_diagnostic() {
     assert_eq!(t["family"], "callee-saved-register-not-restored");
     assert_eq!(t["function"], "pick");
     assert_eq!(t["subject"], "s1");
-    // The fixed copy is not left behind.
-    let leftovers = fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sample"))
+    assert_eq!(fix_temp_copies_of("fix-multiple-returns.s"), 0);
+}
+
+fn fix_temp_copies_of(name: &str) -> usize {
+    fs::read_dir(in_tests_dir("sample"))
         .unwrap()
         .filter(|e| {
             e.as_ref()
                 .unwrap()
                 .file_name()
                 .to_string_lossy()
-                .starts_with(".fix-multiple-returns.s.rva-fix-")
+                .starts_with(&format!(".{name}.rva-fix-"))
         })
-        .count();
-    assert_eq!(leftovers, 0);
+        .count()
 }
 
 #[test]
@@ -601,7 +595,6 @@ fn fix_verify_lists_refused_functions() {
 #[test]
 fn fix_only_flagged_leaves_correct_functions_alone() {
     let output = rva_bin()
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
         .args([
             "fix",
             "--verify",

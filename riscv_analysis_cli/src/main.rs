@@ -207,9 +207,14 @@ struct DebugParse {
 }
 
 #[derive(Clone)]
+struct LoadedFile {
+    path: String,
+    text: String,
+}
+
+#[derive(Clone)]
 struct IOFileReader {
-    // path, uuid
-    files: HashMap<uuid::Uuid, (String, String)>,
+    files: HashMap<uuid::Uuid, LoadedFile>,
     base_file: Option<uuid::Uuid>,
 }
 
@@ -220,14 +225,47 @@ impl IOFileReader {
             base_file: None,
         }
     }
+
+    /// The full path of `path`: relative to the file that imports it, or to
+    /// the working directory for the base file.
+    fn resolve_import_path(
+        &self,
+        path: &str,
+        parent_file: Option<uuid::Uuid>,
+    ) -> Result<String, FileReaderError> {
+        if let Some(id) = parent_file {
+            let parent = &self
+                .files
+                .get(&id)
+                .ok_or(FileReaderError::InternalFileNotFound)?
+                .path;
+            let parent = PathBuf::from_str(parent)
+                .ok()
+                .ok_or(FileReaderError::InvalidPath)?;
+            let parent = parent.parent().ok_or(FileReaderError::InvalidPath)?;
+            Ok(parent
+                .join(path)
+                .to_str()
+                .ok_or(FileReaderError::InvalidPath)?
+                .to_owned())
+        } else {
+            let full_path = PathBuf::from_str(path).map_err(|_| FileReaderError::InvalidPath)?;
+            Ok(full_path
+                .canonicalize()
+                .map_err(|_| FileReaderError::Unexpected)?
+                .to_str()
+                .ok_or(FileReaderError::Unexpected)?
+                .to_owned())
+        }
+    }
 }
 
 impl FileReader for IOFileReader {
     fn get_text(&self, uuid: uuid::Uuid) -> Option<String> {
-        self.files.get(&uuid).map(|(_, text)| text.clone())
+        self.files.get(&uuid).map(|file| file.text.clone())
     }
     fn get_filename(&self, uuid: uuid::Uuid) -> Option<String> {
-        self.files.get(&uuid).map(|(path, _)| path.clone())
+        self.files.get(&uuid).map(|file| file.path.clone())
     }
 
     fn import_file(
@@ -235,49 +273,27 @@ impl FileReader for IOFileReader {
         path: &str,
         parent_file: Option<uuid::Uuid>,
     ) -> Result<(Uuid, String), FileReaderError> {
-        let path = if let Some(id) = parent_file {
-            // get parent from uuid
-            let parent = self.files.get(&id).map(|(path, _)| path);
-            if let Some(parent) = parent {
-                let parent = PathBuf::from_str(parent)
-                    .ok()
-                    .ok_or(FileReaderError::InvalidPath)?;
-                let parent = parent.parent().ok_or(FileReaderError::InvalidPath)?;
-                parent
-                    .join(path)
-                    .to_str()
-                    .ok_or(FileReaderError::InvalidPath)?
-                    .to_owned()
-            } else {
-                return Err(FileReaderError::InternalFileNotFound);
-            }
-        } else {
-            let full_path = PathBuf::from_str(path).map_err(|_| FileReaderError::InvalidPath)?;
-            full_path
-                .canonicalize()
-                .map_err(|_| FileReaderError::Unexpected)?
-                .to_str()
-                .ok_or(FileReaderError::Unexpected)?
-                .to_owned()
-        };
+        let path = self.resolve_import_path(path, parent_file)?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|err| FileReaderError::IOErr(err.to_string()))?;
 
-        let file = match std::fs::read_to_string(path.clone()) {
-            Ok(file) => file,
-            Err(err) => return Err(FileReaderError::IOErr(err.to_string())),
-        };
-
-        // store full path to file
         let uuid = uuid::Uuid::new_v4();
         self.base_file.get_or_insert(uuid);
         if self
             .files
-            .insert(uuid, (path.clone(), file.clone()))
+            .insert(
+                uuid,
+                LoadedFile {
+                    path: path.clone(),
+                    text: text.clone(),
+                },
+            )
             .is_some()
         {
             return Err(FileReaderError::FileAlreadyRead(path));
         }
 
-        Ok((uuid, file))
+        Ok((uuid, text))
     }
 
     fn get_base_file(&self) -> Option<uuid::Uuid> {
@@ -650,8 +666,7 @@ fn verify(
     let after = analyze(&copy, &fix.analysis, &mut PhaseTimings::default());
     let _ = std::fs::remove_file(&copy);
 
-    // The strongest certainty of each key, before and after.
-    let strongest = |items: Vec<(FindingKey, bool)>| {
+    let strongest_certainty_by_key = |items: Vec<(FindingKey, bool)>| {
         let mut map: HashMap<FindingKey, bool> = HashMap::new();
         for (key, definite) in items {
             let entry = map.entry(key).or_insert(definite);
@@ -659,8 +674,8 @@ fn verify(
         }
         map
     };
-    let old = strongest(keyed_findings(before));
-    let new = strongest(keyed_findings(&after));
+    let old = strongest_certainty_by_key(keyed_findings(before));
+    let new = strongest_certainty_by_key(keyed_findings(&after));
     let mut keys: Vec<&FindingKey> = old.keys().chain(new.keys()).collect();
     keys.sort();
     keys.dedup();
@@ -810,6 +825,10 @@ mod tests {
     use riscv_analysis::parser::{ProgramEntryType, RVFileParser};
     use riscv_analysis::passes::Manager;
 
+    fn yaml_round_trip(cfg: &CfgWrapper) -> CfgWrapper {
+        serde_yaml::from_str(&serde_yaml::to_string(cfg).unwrap()).unwrap()
+    }
+
     macro_rules! file_name {
         ( $ fname: expr) => {
             concat!(env!("CARGO_MANIFEST_DIR"), "/resources/test/", $fname) // assumes Linux ('/')!
@@ -835,9 +854,7 @@ mod tests {
                 let compare = std::fs::read_to_string(compare).unwrap();
                 let compare: CfgWrapper = serde_yaml::from_str(&compare).unwrap();
 
-                // read the res into yaml format to match
-                let res = serde_yaml::to_string(&res).unwrap();
-                let res: CfgWrapper = serde_yaml::from_str(&res).unwrap();
+                let res = yaml_round_trip(&res);
 
                 assert!(res == compare, "file {} does not match expected output, this happens when internal node information behaviour is updated, use \"./generate-full-test-cases.sh\" to update test case outputs to match", filename);
             }

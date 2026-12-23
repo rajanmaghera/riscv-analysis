@@ -3,7 +3,7 @@ use std::fs;
 
 use colored::Colorize;
 
-use riscv_analysis::parser::RVFileParser;
+use riscv_analysis::parser::{RVFileParser, Range};
 use riscv_analysis::passes::{DiagnosticItem, SeverityLevel};
 use riscv_analysis::reader::FileReader;
 use uuid::Uuid;
@@ -12,6 +12,15 @@ use riscv_analysis_cli::wrapper::{DiagnosticTestCase, RelatedTestCase, TestCase}
 
 use crate::pretty_print_options::PrettyPrintOptions;
 
+fn severity_label(level: &SeverityLevel) -> &'static str {
+    match level {
+        SeverityLevel::Error => "Error",
+        SeverityLevel::Warning => "Warning",
+        SeverityLevel::Information => "Info",
+        SeverityLevel::Hint => "Hint",
+    }
+}
+
 pub trait ErrorDisplay {
     fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>);
 }
@@ -19,7 +28,7 @@ pub trait ErrorDisplay {
 /// Pretty printer for errors.
 pub struct PrettyPrint {
     diagnostics: Vec<DiagnosticItem>,
-    files: HashMap<Uuid, Vec<String>>, // Cache loaded files
+    file_lines_cache: HashMap<Uuid, Vec<String>>,
     options: PrettyPrintOptions,
 }
 
@@ -27,7 +36,7 @@ impl PrettyPrint {
     pub fn new(errors: Vec<DiagnosticItem>, options: PrettyPrintOptions) -> Self {
         Self {
             diagnostics: errors,
-            files: HashMap::new(),
+            file_lines_cache: HashMap::new(),
             options,
         }
     }
@@ -38,15 +47,14 @@ impl PrettyPrint {
         parser: &RVFileParser<T>,
         file: &Uuid,
     ) -> Option<&Vec<String>> {
-        if !self.files.contains_key(file) {
+        if !self.file_lines_cache.contains_key(file) {
             let path = parser.reader.get_filename(*file)?;
             let contents = fs::read_to_string(path).ok()?;
             let lines: Vec<String> = contents.split('\n').map(|s| s.to_string()).collect();
-            self.files.insert(*file, lines);
+            self.file_lines_cache.insert(*file, lines);
         }
 
-        let contents = self.files.get(file)?;
-        Some(contents)
+        self.file_lines_cache.get(file)
     }
 
     /// Get the region associated with LINE.
@@ -65,47 +73,46 @@ impl PrettyPrint {
             .bold()
             .to_string()
         } else {
-            match level {
-                SeverityLevel::Error => "Error",
-                SeverityLevel::Warning => "Warning",
-                SeverityLevel::Information => "Info",
-                SeverityLevel::Hint => "Hint",
-            }
-            .to_string()
+            severity_label(level).to_string()
         }
     }
 
     /// Format the source region portion of the message.
     fn format_region(text: &str, line: usize, start: usize, end: usize) -> String {
-        // Compute the space needed for the line number
-        let line = line + 1;
-        let n_spc = line.to_string().len() + 1;
-        let spc = " ".repeat(n_spc);
-
-        // Left align the text
-        let mut first_non_ws = 0;
-        for (i, c) in text.chars().enumerate() {
-            if !c.is_whitespace() {
-                first_non_ws = i;
-                break;
-            }
-        }
+        let line_number = line + 1;
+        let gutter = " ".repeat(line_number.to_string().len() + 1);
+        let indent = text.chars().position(|c| !c.is_whitespace()).unwrap_or(0);
 
         // HACK: Use the text line so we have the same tab spacing
-        let mut base: String = text
-            .get(first_non_ws..)
+        let mut caret_line: String = text
+            .get(indent..)
             .unwrap_or_default()
             .chars()
             .map(|c| if c.is_whitespace() { c } else { ' ' })
             .collect();
-
-        // Arrows pointing the the relevant position
-        let arrows = "^".repeat(end.saturating_sub(start));
-        let offset = start.saturating_sub(first_non_ws);
-        base.replace_range(offset.., &arrows);
+        let carets = "^".repeat(end.saturating_sub(start));
+        caret_line.replace_range(start.saturating_sub(indent).., &carets);
 
         let aligned = text.trim();
-        format!("{spc} |\n {line} | {aligned}\n{spc} | {base}\n")
+        format!("{gutter} |\n {line_number} | {aligned}\n{gutter} | {caret_line}\n")
+    }
+
+    /// Format the source line `range` starts on, with carets under `range`.
+    fn format_source<T: FileReader>(
+        &mut self,
+        parser: &RVFileParser<T>,
+        file: Uuid,
+        range: &Range,
+    ) -> Option<String> {
+        let text = self.get_file(parser, &file)?;
+        let line = range.start().zero_idx_line();
+        let region = Self::get_line(text, line)?;
+        Some(Self::format_region(
+            region,
+            line,
+            range.start().zero_idx_column(),
+            range.end().zero_idx_column(),
+        ))
     }
 
     /// Format a diagnostic item in a compact (one-line) form.
@@ -142,14 +149,8 @@ impl PrettyPrint {
 
         let mut acc = format!("{level}: {title}\n in file: {path}\n");
 
-        // Print the relevant source region
-        if let Some(text) = self.get_file(parser, &item.file) {
-            let line = item.range.start().zero_idx_line();
-            if let Some(region) = Self::get_line(text, line) {
-                let start = item.range.start().zero_idx_column();
-                let end = item.range.end().zero_idx_column();
-                acc.push_str(&Self::format_region(region, line, start, end));
-            }
+        if let Some(source) = self.format_source(parser, item.file, &item.range) {
+            acc.push_str(&source);
         }
 
         if !item.description.is_empty() {
@@ -158,13 +159,8 @@ impl PrettyPrint {
 
         for related in item.related.iter().flatten() {
             acc.push_str(format!(" note: {}\n", related.description).as_str());
-            if let Some(text) = self.get_file(parser, &related.file) {
-                let line = related.range.start().zero_idx_line();
-                if let Some(region) = Self::get_line(text, line) {
-                    let start = related.range.start().zero_idx_column();
-                    let end = related.range.end().zero_idx_column();
-                    acc.push_str(&Self::format_region(region, line, start, end));
-                }
+            if let Some(source) = self.format_source(parser, related.file, &related.range) {
+                acc.push_str(&source);
             }
         }
 
@@ -226,14 +222,8 @@ impl JSONPrint {
         parser: &RVFileParser<T>,
         item: &DiagnosticItem,
     ) -> DiagnosticTestCase {
-        // Get the fields
         let path = Self::path_of(parser, item.file);
-        let level = match item.level {
-            SeverityLevel::Error => "Error",
-            SeverityLevel::Warning => "Warning",
-            SeverityLevel::Information => "Info",
-            SeverityLevel::Hint => "Hint",
-        };
+        let level = severity_label(&item.level);
 
         let related = item
             .related
@@ -259,14 +249,13 @@ impl JSONPrint {
 
 impl ErrorDisplay for JSONPrint {
     fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) {
-        // Convert the diagnostic items to JSON
-        let sub: Vec<_> = self
+        let diagnostics: Vec<_> = self
             .diagnostics
             .iter()
             .map(|d| self.wrap_item(parser, d))
             .collect();
 
-        let out = TestCase { diagnostics: sub };
+        let out = TestCase { diagnostics };
         let text = serde_json::to_string_pretty(&out).unwrap();
         println!("{}", text);
     }
