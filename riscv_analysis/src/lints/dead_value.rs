@@ -30,11 +30,7 @@ impl LintPass for DeadValuePass {
     }
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         for node in cfg.iter_source() {
-            // TODO merge with Callee saved register check
             if let Some((function, call_site)) = node.calls_to_from_cfg(cfg) {
-                // TODO fix for external function calls
-                // check the expected return values of the function:
-
                 let clobbered_but_live =
                     (RVRegister::caller_saved_set() - function.returns()) & node.live_out();
 

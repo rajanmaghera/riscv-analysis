@@ -78,7 +78,6 @@ impl HasRegisterSets for RVRegister {
     }
 
     fn callee_saved_set() -> RegisterSet {
-        // TODO : fix set names
         Self::saved_set() | Self::sp_ra_set()
     }
 

@@ -104,8 +104,6 @@ impl MemoryRangeMap {
     }
 
     pub fn join_range(&mut self, offset: Range<i32>, val: Value) {
-        // TODO: make more efficient
-        // TODO: test
         let mut other_map = MemoryRangeMap::new();
         other_map.insert_range(offset, val);
         self.join(&other_map);
@@ -154,9 +152,6 @@ impl MemoryRangeMap {
     }
 
     pub fn join(&mut self, other: &MemoryRangeMap) {
-        // TODO : Test
-        // TODO : fix for multiple registers
-
         let mut split_points: BTreeSet<i32> = BTreeSet::new();
 
         // Collect all split points (start and end of each range) from both maps
@@ -371,6 +366,19 @@ mod tests {
         a.join(&b);
         assert_eq!(a.get(0), Value::Const(42));
         assert_eq!(dump(&a), "R+[0x00000000] +0x4 => 42");
+    }
+
+    #[test]
+    fn join_range_joins_each_overlapped_part() {
+        let mut a = make_map(vec![(0, Value::Const(1)), (4, Value::Const(2))]);
+        a.join_range(4..12, Value::Const(2));
+        assert_eq!(a.get(0), Value::Const(1));
+        assert_eq!(a.get(4), Value::Const(2));
+        assert_eq!(a.get(8), Value::Const(2));
+
+        a.join_range(0..4, Value::Const(3));
+        assert_eq!(a.get(0), Value::UnknownConst);
+        assert_eq!(a.get(4), Value::Const(2));
     }
 
     #[test]

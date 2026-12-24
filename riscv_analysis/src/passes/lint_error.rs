@@ -83,13 +83,6 @@ pub enum LintError {
     SaveToZero(RegisterToken),
     InvalidSegment(RVInstructionNode),
     UnknownEcall(RVInstructionNode),
-    // SetBadRegister(Range, Register), -- used when setting registers that should not be set
-    // FallOffEnd(Range), program may fall off the end of code
-    // InvalidControlFlowRead(Range), -- reading from a register that is not assigned to
-    // ProgramExit in the middle of a function
-    // NonMatchingOffset -- if the multiple of the offset does not match the instruction (ex. 4 for lw), then it is a warning
-    // LoadAddressFromTextLabel -- if the address is a label in the text area, then it is a warning
-    // AnyJumpToData -- if any jump is to a data label, then it is a warning (label strings should have data/text prefix)
     /// An instruction is a member of more than one function.
     NodeInManyFunctions(RVInstructionNode, Vec<Rc<Function>>),
 }
