@@ -78,48 +78,31 @@ impl MemoryRangeMap {
         Self::assert_aligned(offset.start);
         Self::assert_aligned(offset.end);
 
-        let start_key = offset.start;
-        let end_key = offset.end;
-
-        // Find the range immediately before or overlapping the start
-        let preceding = self
-            .ranges
-            .range(..=start_key)
-            .next_back()
-            .map(|(k, v)| (*k, *v));
-
-        // Possibly adjust overlapping previous range
-        if let Some((prev_start, (prev_end, prev_val))) = preceding {
-            if offset.start < prev_end {
-                self.ranges.remove(&prev_start);
-
-                if prev_start < offset.start {
-                    self.ranges.insert(prev_start, (offset.start, prev_val));
-                }
-
-                if offset.end < prev_end {
-                    self.ranges.insert(offset.end, (prev_end, prev_val));
-                }
+        for (start, (end, old_val)) in self.ranges_overlapping(&offset) {
+            self.ranges.remove(&start);
+            if start < offset.start {
+                self.ranges.insert(start, (offset.start, old_val));
+            }
+            if offset.end < end {
+                self.ranges.insert(offset.end, (end, old_val));
             }
         }
 
-        // Remove all fully covered overlapping ranges
-        let overlapping: Vec<_> = self
-            .ranges
-            .range(start_key..end_key)
-            .map(|(k, _)| *k)
-            .collect();
-
-        for key in overlapping {
-            self.ranges.remove(&key);
-        }
-
         self.ranges
-            .insert(start_key, (offset.end, val.canonicalize()));
+            .insert(offset.start, (offset.end, val.canonicalize()));
 
         self.merge_neighbors();
-        // TODO: I think this is broken
     }
+
+    fn ranges_overlapping(&self, offset: &Range<i32>) -> Vec<(i32, (i32, Value))> {
+        self.ranges
+            .range(..offset.end)
+            .rev()
+            .take_while(|(_, (end, _))| *end > offset.start)
+            .map(|(start, range)| (*start, *range))
+            .collect()
+    }
+
     pub fn join_range(&mut self, offset: Range<i32>, val: Value) {
         // TODO: make more efficient
         // TODO: test
@@ -209,6 +192,18 @@ mod tests {
         let mut s = String::new();
         map.dump(&mut s).unwrap();
         s
+    }
+
+    #[test]
+    fn insert_keeps_the_end_of_a_range_it_partly_covers() {
+        let mut mem = MemoryRangeMap::new();
+        mem.insert_range(8..16, Value::Const(1));
+        mem.insert_range(0..12, Value::Const(2));
+        assert_eq!(mem.get(12), Value::Const(1));
+        assert_eq!(
+            dump(&mem),
+            "R+[0x00000000] +0xC => 2 ; R+[0x0000000C] +0x4 => 1"
+        );
     }
 
     #[test]
