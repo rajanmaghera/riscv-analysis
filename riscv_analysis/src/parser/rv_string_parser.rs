@@ -1,3 +1,5 @@
+use uuid::Uuid;
+
 use super::{EmptyFileReader, RVFileParser, RVParserOutput};
 
 /// A simplified parser to read a string into `ParserNodes`, for testing.
@@ -19,16 +21,13 @@ impl RVStringParser {
     /// matches!(&parser_output.nodes[0], RVInstructionNode::Arith(_));
     /// assert_eq!(parser_output.nodes[0].to_string(), "add ra <- a0, a1");
     /// ```
-    ///
-    /// # Panics
-    ///
-    /// Panics if there is an internal error.
     #[must_use]
     pub fn parse_from_text(text: &str) -> RVParserOutput {
-        let mut parser = RVFileParser::new(EmptyFileReader::new(text));
-        parser
-            .parse_from_file(EmptyFileReader::get_file_path(), false)
-            .unwrap()
+        RVFileParser::new(EmptyFileReader::new(text)).parse_source(
+            Uuid::new_v4(),
+            text.to_string(),
+            false,
+        )
     }
 }
 
@@ -72,6 +71,31 @@ mod test {
         assert_eq!(parser_output.nodes.len(), 0);
         assert_eq!(parser_output.errors.len(), 1);
         matches!(&parser_output.errors[0], ParseError::FileNotFound(_));
+    }
+
+    #[test]
+    fn can_parse_label_offset() {
+        let parser_output = RVStringParser::parse_from_text("lui a0, %hi(x+4)\nx:\n");
+        assert_eq!(parser_output.errors.len(), 0);
+        assert_eq!(parser_output.nodes.len(), 1);
+    }
+
+    #[test]
+    fn can_emit_error_on_label_offset_without_a_number() {
+        let parser_output = RVStringParser::parse_from_text("lui a0, %hi(x+)\nx:\n");
+        assert!(matches!(
+            parser_output.errors.as_slice(),
+            [ParseError::UnexpectedToken(_)]
+        ));
+    }
+
+    #[test]
+    fn can_emit_error_on_label_offset_too_large() {
+        let parser_output = RVStringParser::parse_from_text("lui a0, %hi(x+99999999999)\nx:\n");
+        assert!(matches!(
+            parser_output.errors.as_slice(),
+            [ParseError::UnexpectedToken(_)]
+        ));
     }
 
     #[test]

@@ -91,31 +91,23 @@ impl RVLexer {
         self.source.get(start..end).map(|s| s.iter().collect())
     }
 
-    /// Extend the raw token to include all text between the new token.
-    ///
-    /// Our tokens can only be one line long, so this function asserts that
-    /// the two tokens are on the same line
-    ///
-    /// # Panics
-    ///
-    /// Panics if the second token is not on the same line or is not after this token.
-    pub fn extend_raw_token(&self, start: &mut RawToken, end: &RawToken) {
-        assert!(start.range().start().raw_index() < end.range().end().raw_index());
-        assert_eq!(
-            start.range().start().zero_idx_line(),
-            end.range().end().zero_idx_line()
-        );
-        assert_eq!(start.file(), end.file());
-        let new_token = RawToken::new(
-            self.get_between(
-                start.range().start().raw_index(),
-                end.range().end().raw_index(),
-            )
-            .unwrap(),
-            Range::new(*start.range().start(), *end.range().end()),
+    /// A raw token covering all the text from the start of `start` to the end
+    /// of `end`. Tokens are only one line long, so this is `None` unless `end`
+    /// ends after `start` begins, on the same line of the same file.
+    #[must_use]
+    pub fn extended_raw_token(&self, start: &RawToken, end: &RawToken) -> Option<RawToken> {
+        let (from, to) = (*start.range().start(), *end.range().end());
+        if start.file() != end.file()
+            || from.zero_idx_line() != to.zero_idx_line()
+            || from.raw_index() >= to.raw_index()
+        {
+            return None;
+        }
+        Some(RawToken::new(
+            self.get_between(from.raw_index(), to.raw_index())?,
+            Range::new(from, to),
             start.file(),
-        );
-        *start = new_token;
+        ))
     }
 
     /// Get the current next character.
@@ -490,7 +482,7 @@ impl RVLexer {
     }
 
     /// Lex the offset in an expression like `%hi(label+43)`.
-    fn lex_label_offset(&mut self) -> Option<RVToken> {
+    fn lex_label_offset(&mut self) -> Option<Result<RVToken, LexError>> {
         let start = self.get_pos();
         self.consume_char();
         let mut number_str = String::new();
@@ -504,16 +496,23 @@ impl RVLexer {
             self.consume_char();
         }
 
-        assert_ne!(number_str, "");
-
-        let number = u32::from_str(number_str.as_str()).unwrap();
         let end = self.get_pos();
-        Some(RVToken::new(
-            TokenType::Plus(number),
-            self.get_between(start.raw_index(), end.raw_index())?,
-            Range::new(start, end),
-            self.source_id,
-        ))
+        let text = self.get_between(start.raw_index(), end.raw_index())?;
+        let range = Range::new(start, end);
+        Some(match u32::from_str(&number_str) {
+            Ok(number) => Ok(RVToken::new(
+                TokenType::Plus(number),
+                text,
+                range,
+                self.source_id,
+            )),
+            Err(_) => Err(LexError::UnexpectedToken(Box::new(RVToken::new(
+                TokenType::Symbol(text.clone()),
+                text,
+                range,
+                self.source_id,
+            )))),
+        })
     }
 
     fn lex_symbol_or_label(&mut self) -> Option<Result<RVToken, LexError>> {
@@ -585,16 +584,20 @@ impl Iterator for RVLexer {
             '"' => self.lex_string()?,
             '\'' => self.lex_char()?,
             '%' => self.lex_relocation_operator(),
-            '+' => Ok(self.lex_label_offset()?),
+            '+' => self.lex_label_offset()?,
             _ => self.lex_symbol_or_label()?,
         };
 
         if let Ok(t) = &token {
             debug_assert_eq!(
                 t.range().start().zero_idx_line(),
-                t.range().end().zero_idx_line()
+                t.range().end().zero_idx_line(),
+                "token {t:?} spans lines"
             );
-            debug_assert!(t.range().start().zero_idx_column() <= t.range().end().zero_idx_column());
+            debug_assert!(
+                t.range().start().zero_idx_column() <= t.range().end().zero_idx_column(),
+                "token {t:?} ends before it starts"
+            );
         }
         Some(token)
     }

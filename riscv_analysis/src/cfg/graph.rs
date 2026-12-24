@@ -8,7 +8,7 @@ use crate::parser::RVInstructionNode;
 use crate::parser::{HasIdentity, InstructionProperties};
 use crate::parser::{LabelStringToken, ProgramEntryType, RVParserOutput};
 use crate::parser::{RVRegister, RegisterToken};
-use crate::passes::CfgError;
+use crate::passes::{CfgError, DiagnosticLocation};
 use itertools::Itertools;
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
@@ -145,15 +145,19 @@ impl Cfg {
             .cloned()
             .collect();
 
-        if !undefined_labels.is_empty() {
-            return Err(Box::new(CfgError::LabelsNotDefined(undefined_labels)));
+        if let Some(first) = undefined_labels.iter().min_by_key(|label| label.range()) {
+            return Err(Box::new(CfgError::LabelsNotDefined(
+                first.clone(),
+                undefined_labels,
+            )));
         }
 
         if let ProgramEntryType::LookForLabel(name) = &program_entry {
             if !defined_labels.contains(name) {
-                return Err(Box::new(CfgError::LabelsNotDefined(HashSet::from([
-                    name.clone()
-                ]))));
+                return Err(Box::new(CfgError::LabelsNotDefined(
+                    name.clone(),
+                    HashSet::from([name.clone()]),
+                )));
             }
         }
 
@@ -292,43 +296,31 @@ impl Cfg {
         ranges
     }
 
-    /// Get the successors of a given node.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the node does not exist on this CFG.
+    /// Get the successors of a given node. A node not on this CFG has none.
     pub fn get_nexts<'a>(
         &'a self,
         node: &'a CfgNode,
     ) -> impl ExactSizeIterator<Item = &'a Rc<CfgNode>> + 'a {
-        self.nexts.get(&node.id()).unwrap().iter()
+        self.nexts.get(&node.id()).map_or_default(HashSet::iter)
     }
 
-    /// Get the predecessors of a given node.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the node does not exist on this CFG.
+    /// Get the predecessors of a given node. A node not on this CFG has none.
     pub fn get_prevs<'a>(
         &'a self,
         node: &'a CfgNode,
     ) -> impl ExactSizeIterator<Item = &'a Rc<CfgNode>> + 'a {
-        self.prevs.get(&node.id()).unwrap().iter()
+        self.prevs.get(&node.id()).map_or_default(HashSet::iter)
     }
 
     /// Insert an edge from one node to another.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the nodes `from` and `to` do not exist on this CFG.
     pub fn insert_edge(&mut self, from: &Rc<CfgNode>, to: &Rc<CfgNode>) {
         self.nexts
-            .get_mut(&from.id())
-            .unwrap()
+            .entry(from.id())
+            .or_default()
             .insert(Rc::clone(to));
         self.prevs
-            .get_mut(&to.id())
-            .unwrap()
+            .entry(to.id())
+            .or_default()
             .insert(Rc::clone(from));
     }
 
@@ -357,37 +349,30 @@ impl Cfg {
     }
 
     /// Remove an edge from one node to another.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the nodes `from` and `to` do not exist on this CFG.
     pub fn remove_edge(&mut self, from: &CfgNode, to: &CfgNode) -> bool {
-        let res_1 = self.nexts.get_mut(&from.id()).unwrap().remove(to);
-        let res_2 = self.prevs.get_mut(&to.id()).unwrap().remove(from);
+        let res_1 = self
+            .nexts
+            .get_mut(&from.id())
+            .is_some_and(|nexts| nexts.remove(to));
+        let res_2 = self
+            .prevs
+            .get_mut(&to.id())
+            .is_some_and(|prevs| prevs.remove(from));
         res_1 | res_2
     }
 
     /// Get the nodes that call this function
-    ///
-    /// # Panics
-    ///
-    /// Panics if the function does not exist on this CFG.
     pub fn get_call_sites(&self, function: &Rc<Function>) -> impl Iterator<Item = &Rc<CfgNode>> {
         self.function_to_call_sites_map
             .get(function)
-            .unwrap()
-            .iter()
+            .map_or_default(HashSet::iter)
     }
 
     /// Insert a call site for a function.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the function does not exist on this cfg
     pub fn insert_call_site(&mut self, function: &Rc<Function>, node: Rc<CfgNode>) {
         self.function_to_call_sites_map
-            .get_mut(function)
-            .unwrap()
+            .entry(Rc::clone(function))
+            .or_default()
             .insert(node);
     }
 }

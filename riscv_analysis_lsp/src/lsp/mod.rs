@@ -3,7 +3,7 @@
 use lsp_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, Position, Range,
 };
-use riscv_analysis::parser::{CanGetURIString, RVDocument, RVFileParser, Range as MyRange};
+use riscv_analysis::parser::{RVDocument, RVFileParser, Range as MyRange};
 use riscv_analysis::passes::DiagnosticItem;
 use riscv_analysis::passes::SeverityLevel;
 use riscv_analysis::reader::{FileReader, FileReaderError};
@@ -66,15 +66,17 @@ impl LSPDiag for DiagnosticItem {
                 message: self.long_description.clone(),
                 related_information: self.related.clone().map(|f| {
                     f.into_iter()
-                        .map(|f1| DiagnosticRelatedInformation {
-                            location: Location {
-                                uri: lsp_types::Uri::from_str(
-                                    &parser.reader.get_filename(f1.file).unwrap_or_default(),
-                                )
-                                .unwrap(),
-                                range: f1.range.to_range(),
-                            },
-                            message: f1.description,
+                        .filter_map(|f1| {
+                            let uri =
+                                lsp_types::Uri::from_str(&parser.reader.get_filename(f1.file)?)
+                                    .ok()?;
+                            Some(DiagnosticRelatedInformation {
+                                location: Location {
+                                    uri,
+                                    range: f1.range.to_range(),
+                                },
+                                message: f1.description,
+                            })
                         })
                         .collect::<Vec<_>>()
                 }),
@@ -100,12 +102,6 @@ pub struct LSPRVDiagnostic {
 pub struct LSPRVSingleDiagnostic {
     pub uri: String,
     pub diagnostic: Diagnostic,
-}
-
-impl CanGetURIString for LSPFileReader {
-    fn get_uri_string(&self, uuid: Uuid) -> RVDocument {
-        self.file_uris.get(&uuid).unwrap().clone()
-    }
 }
 
 impl FileReader for LSPFileReader {
@@ -151,7 +147,7 @@ impl LSPFileReader {
             }
             None => lsp_types::Uri::from_str(path)
                 .map(|uri| uri.to_string())
-                .map_err(|_| FileReaderError::InvalidPath),
+                .map_err(|_not_a_uri| FileReaderError::InvalidPath),
         }
     }
 

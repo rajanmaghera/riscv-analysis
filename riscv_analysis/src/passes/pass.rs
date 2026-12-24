@@ -38,7 +38,7 @@ pub trait LintPass {
     /// }
     ///
     /// let parsed = RVStringParser::parse_from_text("addi x1 x0 0");
-    /// let errors = MyPass::new().run_single_pass_along_nodes(&parsed.nodes);
+    /// let errors = MyPass::new().run_single_pass_along_nodes(&parsed.nodes).unwrap();
     /// assert_eq!(errors.len(), 1);
     /// assert_eq!(errors.iter().next().unwrap().get_error_code(), "invalid-segment");
     /// ```
@@ -46,8 +46,15 @@ pub trait LintPass {
 
     fn get_pass_name(&self) -> &'static str;
 
-    #[must_use]
-    fn run_single_pass_along_nodes(&self, nodes: &[RVInstructionNode]) -> DiagnosticManager {
+    /// Build a CFG from `nodes` and run this pass on it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error if `nodes` do not make a valid CFG.
+    fn run_single_pass_along_nodes(
+        &self,
+        nodes: &[RVInstructionNode],
+    ) -> Result<DiagnosticManager, Box<CfgError>> {
         let cfg = Cfg::new(
             RVParserOutput {
                 nodes: nodes.into(),
@@ -56,9 +63,8 @@ pub trait LintPass {
             None,
             &None,
             &ProgramEntryType::FirstInstruction,
-        )
-        .unwrap();
-        self.run_single_pass_along_cfg(&cfg)
+        )?;
+        Ok(self.run_single_pass_along_cfg(&cfg))
     }
 
     #[must_use]

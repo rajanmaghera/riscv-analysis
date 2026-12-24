@@ -11,8 +11,9 @@ use super::{DiagnosticLocation, DiagnosticMessage, SeverityLevel};
 /// and to use `LintErrors`, as those are recoverable.
 #[derive(Debug, Clone)]
 pub enum CfgError {
-    /// This error occurs when a label is used but not defined.
-    LabelsNotDefined(HashSet<LabelStringToken>),
+    /// This error occurs when a label is used but not defined. It points at
+    /// the first such label in the source.
+    LabelsNotDefined(LabelStringToken, HashSet<LabelStringToken>),
     /// This error occurs when a label is defined more than once.
     DuplicateLabel(LabelStringToken),
     /// This error occurs when a return statement is used but can be reached by
@@ -44,7 +45,7 @@ where
 impl Display for CfgError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CfgError::LabelsNotDefined(labels) => {
+            CfgError::LabelsNotDefined(_, labels) => {
                 write!(f, "Labels not defined: {}", labels.as_str_list())
             }
             CfgError::DuplicateLabel(label) => {
@@ -63,7 +64,7 @@ impl Display for CfgError {
 impl From<&CfgError> for SeverityLevel {
     fn from(value: &CfgError) -> Self {
         match value {
-            CfgError::LabelsNotDefined(_)
+            CfgError::LabelsNotDefined(..)
             | CfgError::DuplicateLabel(_)
             | CfgError::MultipleLabelsForReturn(_, _)
             | CfgError::NoLabelForReturn(_) => SeverityLevel::Error,
@@ -77,7 +78,7 @@ impl DiagnosticLocation for CfgError {
             CfgError::MultipleLabelsForReturn(node, _) | CfgError::NoLabelForReturn(node) => {
                 node.file()
             }
-            CfgError::LabelsNotDefined(labels) => labels.iter().next().unwrap().file(),
+            CfgError::LabelsNotDefined(first, _) => first.file(),
             CfgError::DuplicateLabel(label) => label.file(),
         }
     }
@@ -87,7 +88,7 @@ impl DiagnosticLocation for CfgError {
             CfgError::MultipleLabelsForReturn(node, _) | CfgError::NoLabelForReturn(node) => {
                 node.range()
             }
-            CfgError::LabelsNotDefined(labels) => labels.iter().next().unwrap().range(),
+            CfgError::LabelsNotDefined(first, _) => first.range(),
             CfgError::DuplicateLabel(label) => label.range(),
         }
     }
@@ -97,7 +98,7 @@ impl DiagnosticLocation for CfgError {
             CfgError::MultipleLabelsForReturn(node, _) | CfgError::NoLabelForReturn(node) => {
                 node.raw_text()
             }
-            CfgError::LabelsNotDefined(labels) => labels.iter().next().unwrap().raw_text(),
+            CfgError::LabelsNotDefined(first, _) => first.raw_text(),
             CfgError::DuplicateLabel(label) => label.raw_text(),
         }
     }
@@ -122,7 +123,7 @@ impl DiagnosticMessage for CfgError {
             CfgError::DuplicateLabel(label) => format!(
                 "The label {label} is defined more than once. Labels must be unique."
             ),
-            CfgError::LabelsNotDefined(labels) => format!(
+            CfgError::LabelsNotDefined(_, labels) => format!(
                 "The labels {} are used but not defined. Labels must be defined within your file.",
                 labels.as_str_list()
             ),

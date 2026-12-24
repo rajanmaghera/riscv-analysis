@@ -87,8 +87,7 @@ impl Iterator for RegisterSetIter<'_> {
     type Item = RVRegister;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current < 32 {
-            let register = RVRegister::from_num(self.current).unwrap();
+        while let Ok(register) = RVRegister::from_num(self.current) {
             self.current += 1;
             if self.registers.contains(&register) {
                 return Some(register);

@@ -161,16 +161,6 @@ impl FromStr for Imm {
     }
 }
 
-impl From<Imm> for CsrImm {
-    fn from(value: Imm) -> Self {
-        match value.0 {
-            ImmType::Unknown => panic!(),
-            #[allow(clippy::cast_sign_loss)]
-            ImmType::Constant(x) => CsrImm(x as u32),
-        }
-    }
-}
-
 impl From<CsrImm> for Imm {
     fn from(value: CsrImm) -> Self {
         #[allow(clippy::cast_possible_wrap)]

@@ -4,7 +4,7 @@ use lsp::{
     RVCompletionItem,
 };
 use lsp_types::Diagnostic;
-use riscv_analysis::parser::{CanGetURIString, ProgramEntryType, RVDocument, RVFileParser};
+use riscv_analysis::parser::{ProgramEntryType, RVDocument, RVFileParser};
 use riscv_analysis::reader::FileReader;
 use serde_wasm_bindgen::to_value;
 use std::collections::{HashMap, HashSet};
@@ -21,7 +21,7 @@ trait FileReading {
 
 impl<T> FileReading for RVFileParser<T>
 where
-    T: CanGetURIString + Clone + FileReader,
+    T: Clone + FileReader,
 {
     /// Return the imported files of a file
     fn get_imports(&mut self, base: &str) -> HashSet<String> {

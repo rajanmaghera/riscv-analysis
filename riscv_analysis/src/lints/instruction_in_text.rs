@@ -56,14 +56,18 @@ mod tests {
     #[test]
     fn default_segment_is_text() {
         let nodes = parse_text("addi x1 x0 0");
-        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        let errors = InstructionInTextPass::new()
+            .run_single_pass_along_nodes(&nodes)
+            .unwrap();
         assert_eq!(errors.len(), 0);
     }
 
     #[test]
     fn explicit_text_segment_is_allowed() {
         let nodes = parse_text(".text\naddi x1 x0 0");
-        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        let errors = InstructionInTextPass::new()
+            .run_single_pass_along_nodes(&nodes)
+            .unwrap();
         assert_eq!(errors.len(), 0);
     }
 
@@ -72,7 +76,9 @@ mod tests {
         let nodes = parse_text(
             "addi x1 x0 0\nadd x1 x0 x20\n.data\naddi x1 x0 0\nsub x1 x0 x20\n.text\naddi x1 x0 0",
         );
-        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        let errors = InstructionInTextPass::new()
+            .run_single_pass_along_nodes(&nodes)
+            .unwrap();
         assert_eq!(errors.len(), 2);
         assert_eq!(errors[0].get_error_code(), "invalid-segment");
         assert_eq!(errors[1].get_error_code(), "invalid-segment");
@@ -83,7 +89,9 @@ mod tests {
         let nodes = parse_text(
             ".data\naddi x1 x0 0\nadd x1 x0 x20\naddi x1 x0 0\n.text\naddi x1 x0 0\nsub x1 x0 x20\nandi x1 x0 0",
         );
-        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        let errors = InstructionInTextPass::new()
+            .run_single_pass_along_nodes(&nodes)
+            .unwrap();
         assert_eq!(errors.len(), 3);
         assert_eq!(errors[0].get_error_code(), "invalid-segment");
         assert_eq!(errors[1].get_error_code(), "invalid-segment");

@@ -8,7 +8,7 @@ use riscv_analysis::passes::{DiagnosticCertainty, DiagnosticItem};
 use riscv_analysis::{parser::RVFileParser, passes::DiagnosticManager};
 use std::collections::HashSet;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{collections::HashMap, str::FromStr};
 use uuid::Uuid;
 
@@ -241,18 +241,16 @@ impl IOFileReader {
                 .get(&id)
                 .ok_or(FileReaderError::InternalFileNotFound)?
                 .path;
-            let parent = PathBuf::from_str(parent)
-                .ok()
+            let parent = Path::new(parent)
+                .parent()
                 .ok_or(FileReaderError::InvalidPath)?;
-            let parent = parent.parent().ok_or(FileReaderError::InvalidPath)?;
             Ok(parent
                 .join(path)
                 .to_str()
                 .ok_or(FileReaderError::InvalidPath)?
                 .to_owned())
         } else {
-            let full_path = PathBuf::from_str(path).map_err(|_| FileReaderError::InvalidPath)?;
-            Ok(full_path
+            Ok(Path::new(path)
                 .canonicalize()
                 .map_err(|err| FileReaderError::IOErr(err.to_string()))?
                 .to_str()
@@ -609,7 +607,7 @@ fn run_fix(fix: &Fix) -> i32 {
 
     if fix.verify {
         match verify(fix, &before, &fixed, &fixed_functions, &refused) {
-            Ok(report) => println!("{}", serde_json::to_string_pretty(&report).unwrap()),
+            Ok(report) => println!("{report:#}"),
             Err(err) => {
                 eprintln!("rva fix --verify: {err}");
                 return 2;
@@ -799,7 +797,13 @@ fn run_lint(lint: &Lint) -> i32 {
     if let Some(full_cfg) = &cfg {
         if lint.yaml {
             let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
-            println!("{}", serde_yaml::to_string(&wrapped).unwrap());
+            match serde_yaml::to_string(&wrapped) {
+                Ok(yaml) => println!("{yaml}"),
+                Err(err) => {
+                    eprintln!("rva lint: unable to write the CFG as YAML: {err}");
+                    return 2;
+                }
+            }
         } else if lint.debug {
             println!("{full_cfg}");
         }
@@ -818,19 +822,24 @@ fn run_lint(lint: &Lint) -> i32 {
     if !lint.no_output {
         diags.sort();
 
-        if lint.json {
-            let mut printer = JSONPrint::new(diags);
-            printer.display_errors(&parser);
+        let written = if lint.json {
+            JSONPrint::new(diags).display_errors(&parser)
         } else {
-            let mut printer = PrettyPrint::new(
+            PrettyPrint::new(
                 diags,
                 PrettyPrintOptions::new()
                     .color(!lint.no_color)
                     .compact(lint.compact)
                     .all_files(lint.all_files),
-            );
-            printer.display_errors(&parser);
-            #[cfg(feature = "c229")]
+            )
+            .display_errors(&parser)
+        };
+        if let Err(err) = written {
+            eprintln!("rva lint: unable to write diagnostics: {err}");
+            return 2;
+        }
+        #[cfg(feature = "c229")]
+        if !lint.json {
             println ! ("You are using an alpha version of this software. Please report any bugs to the developers.");
         }
     }

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use riscv_analysis_cli::wrapper::TestCase;
 
 use std::fs;

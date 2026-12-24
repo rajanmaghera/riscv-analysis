@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::analysis::LocValueMap;
 use crate::parser::{HasIdentity, RVInstructionNode};
 use itertools::Itertools;
 use serde::{Deserialize, Serialize, Serializer};
+use uuid::Uuid;
 
 use super::{Cfg, CfgNode, RegisterSet};
 
@@ -45,7 +46,8 @@ pub struct NodeWrapper {
 }
 
 impl NodeWrapper {
-    fn from(node: &CfgNode, cfg: &Cfg) -> Self {
+    fn from(node: &CfgNode, cfg: &Cfg, index: &HashMap<Uuid, usize>) -> Self {
+        let position = |other: &CfgNode| index.get(&other.id()).copied();
         NodeWrapper {
             node: node.node(),
             labels: node
@@ -56,11 +58,7 @@ impl NodeWrapper {
             func_entry: node
                 .functions()
                 .iter()
-                .map(|func| {
-                    cfg.iter_source()
-                        .position(|other| func.entry().id() == other.id())
-                        .unwrap()
-                })
+                .filter_map(|func| position(&func.entry()))
                 .collect::<Vec<_>>(),
             func_exits: node
                 .functions()
@@ -68,22 +66,12 @@ impl NodeWrapper {
                 .flat_map(|func| {
                     func.exits()
                         .iter()
-                        .map(|exit| {
-                            cfg.iter_source()
-                                .position(|other| exit.id() == other.id())
-                                .unwrap()
-                        })
+                        .filter_map(|exit| position(exit))
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>(),
-            nexts: cfg
-                .get_nexts(node)
-                .map(|x| cfg.iter_source().position(|y| x.id() == y.id()).unwrap())
-                .collect(),
-            prevs: cfg
-                .get_prevs(node)
-                .map(|x| cfg.iter_source().position(|y| x.id() == y.id()).unwrap())
-                .collect(),
+            nexts: cfg.get_nexts(node).filter_map(|x| position(x)).collect(),
+            prevs: cfg.get_prevs(node).filter_map(|x| position(x)).collect(),
             val_in: node.real_val_in(),
             val_out: node.real_val_out(),
             live_in: node.live_in(),
@@ -98,9 +86,14 @@ pub struct CfgWrapper(Vec<NodeWrapper>);
 
 impl From<&Cfg> for CfgWrapper {
     fn from(cfg: &Cfg) -> Self {
+        let index: HashMap<Uuid, usize> = cfg
+            .iter_source()
+            .enumerate()
+            .map(|(position, node)| (node.id(), position))
+            .collect();
         CfgWrapper(
             cfg.iter_source()
-                .map(|x| NodeWrapper::from(x, cfg))
+                .map(|x| NodeWrapper::from(x, cfg, &index))
                 .collect(),
         )
     }

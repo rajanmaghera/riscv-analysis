@@ -32,7 +32,8 @@ fn get_join_elements_for_function_entry_instructions() -> LocValueMap {
     map.join_memory_range_into_stack(i32::MIN..i32::MAX, Value::UnknownConst);
     debug_assert_eq!(
         map.get(&Location::Register(RVRegister::stack_pointer())),
-        Value::InitialStackPointer(0)
+        Value::InitialStackPointer(0),
+        "sp should start at its entry value"
     );
     map
 }

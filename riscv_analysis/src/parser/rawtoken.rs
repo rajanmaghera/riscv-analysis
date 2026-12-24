@@ -27,16 +27,28 @@ impl RawToken {
         // the '#' and strings include the quotes " " and escape characters. The Token struct is
         // meant to represent the underlying data however is needed; e.g. strings get converted to the real
         // string representation.
-        debug_assert_eq!(pos.start().zero_idx_line(), pos.end().zero_idx_line());
-        debug_assert!(pos.end().zero_idx_column() > pos.start().zero_idx_column());
-        debug_assert!(pos.end().raw_index() > pos.start().raw_index());
+        debug_assert_eq!(
+            pos.start().zero_idx_line(),
+            pos.end().zero_idx_line(),
+            "raw token {text:?} spans lines"
+        );
+        debug_assert!(
+            pos.end().zero_idx_column() > pos.start().zero_idx_column(),
+            "raw token {text:?} is empty"
+        );
+        debug_assert!(
+            pos.end().raw_index() > pos.start().raw_index(),
+            "raw token {text:?} is empty"
+        );
         debug_assert_eq!(
             pos.end().zero_idx_column() - pos.start().zero_idx_column(),
-            pos.end().raw_index() - pos.start().raw_index()
+            pos.end().raw_index() - pos.start().raw_index(),
+            "raw token {text:?} has a column range unlike its index range"
         );
         debug_assert_eq!(
             pos.end().raw_index() - pos.start().raw_index(),
-            text.chars().count()
+            text.chars().count(),
+            "raw token {text:?} has a range unlike its length"
         );
 
         RawToken { text, pos, file }

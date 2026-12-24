@@ -1,5 +1,4 @@
 use std::collections::{HashSet, VecDeque};
-use uuid::Uuid;
 
 use super::imm::{CsrImm, Imm};
 use super::token::RVToken;
@@ -29,10 +28,6 @@ const UPPER_IMM_SHIFT: i32 = 12;
 pub struct RVDocument {
     pub uri: String,
     pub text: String,
-}
-
-pub trait CanGetURIString: FileReader {
-    fn get_uri_string(&self, uuid: Uuid) -> RVDocument;
 }
 
 /// The behaviour that the parser should
@@ -119,13 +114,23 @@ impl<T: FileReader> RVFileParser<T> {
         base: &str,
         ignore_imports: bool,
     ) -> Result<RVParserOutput, FileReaderError> {
+        let (id, source) = self.reader.import_file(base, None)?;
+        Ok(self.parse_source(id, source, ignore_imports))
+    }
+
+    /// Parse `source`, the text of the file `id`, and the files it includes.
+    pub fn parse_source(
+        &mut self,
+        id: uuid::Uuid,
+        source: String,
+        ignore_imports: bool,
+    ) -> RVParserOutput {
         let mut nodes = Vec::new();
         let mut all_defined_labels = HashSet::new();
         let mut errors = Vec::new();
         let mut extra_labels = HashSet::new();
         let mut include_strings = HashSet::new();
 
-        let (id, source) = self.reader.import_file(base, None)?;
         let lexer = RVLexer::new(source, id);
         self.lexer_stack.push(RVParser::new(lexer));
 
@@ -188,13 +193,13 @@ impl<T: FileReader> RVFileParser<T> {
                 },
             }
         }
-        Ok(RVParserOutput {
+        RVParserOutput {
             nodes,
             all_defined_labels,
             errors,
             extra_labels,
             include_strings,
-        })
+        }
     }
 
     fn lexer(&mut self) -> Option<&mut RVParser> {
@@ -214,13 +219,13 @@ impl TryFrom<RVToken> for String {
 }
 
 impl RVToken {
-    fn as_type<T: TryFrom<RVToken>, const N: usize>(
+    fn as_type<T: TryFrom<RVToken, Error = ()>, const N: usize>(
         &self,
         errors: [ExpectedType; N],
     ) -> Result<With<T>, LexError> {
         T::try_from(self.clone())
             .map(|x| With::new(x, self.clone()))
-            .map_err(|_| LexError::Expected(errors.into(), Box::new(self.clone())))
+            .map_err(|()| LexError::Expected(errors.into(), Box::new(self.clone())))
     }
 
     fn as_lparen(&self) -> Result<(), LexError> {
@@ -405,11 +410,11 @@ impl RVParser {
 
     fn lex_next(&mut self) -> Result<RVToken, LexError> {
         let item = self.lexer.next().ok_or(LexError::UnexpectedEOF)??;
-        if let Some(ref mut raw_token) = self.raw_token.as_mut() {
-            self.lexer.extend_raw_token(raw_token, &item.clone().into());
-        } else {
-            self.raw_token = Some(item.clone().into());
-        }
+        let extended = self
+            .raw_token
+            .as_ref()
+            .and_then(|raw_token| self.lexer.extended_raw_token(raw_token, item.raw_token()));
+        self.raw_token = Some(extended.unwrap_or_else(|| item.clone().into()));
         Ok(item)
     }
 
@@ -425,8 +430,10 @@ impl RVParser {
                 end = self.lex_next()?;
             }
             end.as_rparen()?;
-            let mut token = item.raw_token().clone();
-            self.lexer.extend_raw_token(&mut token, end.raw_token());
+            let token = self
+                .lexer
+                .extended_raw_token(item.raw_token(), end.raw_token())
+                .ok_or_else(|| LexError::UnexpectedToken(Box::new(end.clone())))?;
             Ok(RVToken::new(
                 item.token_type().clone(),
                 token.raw_text(),

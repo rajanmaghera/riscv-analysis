@@ -7,7 +7,6 @@ use crate::{
     passes::DiagnosticLocation,
 };
 use itertools::Itertools;
-use std::fmt::Write;
 
 /// SUPPORT FOR STACK FIXES
 ///
@@ -213,23 +212,19 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
     check_fixable(func)?;
     let frame_size = frame_size(count);
     let entry_text = format!(
-        "# save to stack\naddi sp, sp, -{}\n{}",
+        "# save to stack\naddi sp, sp, -{}\n{}\n",
         frame_size,
         regs.iter()
             .enumerate()
-            .fold(String::new(), |mut out, (i, reg)| {
-                writeln!(out, "sw {}, {}(sp)", reg, i * 4).unwrap();
-                out
-            })
+            .map(|(i, reg)| format!("sw {}, {}(sp)", reg, i * 4))
+            .join("\n")
     );
     let exit_text = format!(
-        "# restore from stack\n{}addi sp, sp, {}\n",
+        "# restore from stack\n{}\naddi sp, sp, {}\n",
         regs.iter()
             .enumerate()
-            .fold(String::new(), |mut out, (i, reg)| {
-                writeln!(out, "lw {}, {}(sp)", reg, i * 4).unwrap();
-                out
-            }),
+            .map(|(i, reg)| format!("lw {}, {}(sp)", reg, i * 4))
+            .join("\n"),
         frame_size
     );
 
@@ -255,7 +250,8 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
     let mut entry_text = entry_text;
     if let (false, Some(base)) = (internal_jumps.is_empty(), entry_labels.first()) {
         let body = unused_label(cfg, base);
-        writeln!(entry_text, "{body}:").unwrap();
+        entry_text.push_str(&body);
+        entry_text.push_str(":\n");
         for target in internal_jumps {
             manipulations.push(Manipulation::Replace(
                 entry.node().file(),

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 
 use colored::Colorize;
 
@@ -22,7 +23,12 @@ fn severity_label(level: &SeverityLevel) -> &'static str {
 }
 
 pub trait ErrorDisplay {
-    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>);
+    /// Write the diagnostics to stdout.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error if the diagnostics cannot be written.
+    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) -> std::io::Result<()>;
 }
 
 /// Pretty printer for errors.
@@ -173,7 +179,8 @@ impl PrettyPrint {
 }
 
 impl ErrorDisplay for PrettyPrint {
-    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) {
+    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) -> std::io::Result<()> {
+        let mut stdout = std::io::stdout().lock();
         let mut errors_in_other_files = 0;
         for err in &self.diagnostics.clone() {
             if let Some(base_file) = parser.reader.get_base_file() {
@@ -182,18 +189,18 @@ impl ErrorDisplay for PrettyPrint {
                     continue;
                 }
             }
-            if self.options.compact {
-                let out = self.format_item_compact(parser, err);
-                print!("{out}");
+            let out = if self.options.compact {
+                self.format_item_compact(parser, err)
             } else {
-                let out = self.format_item(parser, err);
-                print!("{out}");
-            }
+                self.format_item(parser, err)
+            };
+            write!(stdout, "{out}")?;
         }
         if errors_in_other_files > 0 {
             let end_str = if errors_in_other_files > 1 { "s" } else { "" };
-            println!("{errors_in_other_files} diagnostic{end_str} found in other files. To see all errors, run with the `--all-files` option.");
+            writeln!(stdout, "{errors_in_other_files} diagnostic{end_str} found in other files. To see all errors, run with the `--all-files` option.")?;
         }
+        Ok(())
     }
 }
 
@@ -250,7 +257,7 @@ impl JSONPrint {
 }
 
 impl ErrorDisplay for JSONPrint {
-    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) {
+    fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) -> std::io::Result<()> {
         let diagnostics: Vec<_> = self
             .diagnostics
             .iter()
@@ -258,7 +265,8 @@ impl ErrorDisplay for JSONPrint {
             .collect();
 
         let out = TestCase { diagnostics };
-        let text = serde_json::to_string_pretty(&out).unwrap();
-        println!("{text}");
+        let mut stdout = std::io::stdout().lock();
+        serde_json::to_writer_pretty(&mut stdout, &out)?;
+        writeln!(stdout)
     }
 }
