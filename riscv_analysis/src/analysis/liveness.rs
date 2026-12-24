@@ -1,6 +1,6 @@
 use super::HasGenKillInfo;
 use crate::analysis::assumptions::{assumed, Assumption};
-use crate::cfg::{Cfg, RegisterSet};
+use crate::cfg::{Cfg, CfgNode, Function, RegisterSet};
 use crate::parser::LabelStringToken;
 use crate::{
     parser::{HasRegisterSets, InstructionProperties, RVRegister},
@@ -9,91 +9,90 @@ use crate::{
 
 pub struct LivenessPass;
 impl GenerationPass for LivenessPass {
-    #[allow(clippy::too_many_lines)]
     fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>> {
         let mut changed = true;
         while changed {
             changed = false;
             for node in cfg.iter_source().rev() {
-                if node.is_function_return() {
-                    // live_out[F_exit] = live_out[F_exit] & return-registers
-                    let live_out = if let Some(func) = node.functions().iter().next() {
-                        ((node.live_out()
-                            | cfg
-                                .get_call_sites(func)
-                                .map(|x| x.live_out())
-                                .reduce(|acc, x| acc | x)
-                                .unwrap_or_default())
-                            & RVRegister::return_set())
-                            | RVRegister::callee_saved_set()
-                    } else {
-                        (node.live_out() & RVRegister::return_set())
-                            | RVRegister::callee_saved_set()
-                    };
-                    changed |= node.set_live_out(live_out);
-                } else {
-                    let live_out = cfg
-                        .get_nexts(node.as_ref())
-                        .map(|x| x.live_in())
-                        .reduce(|acc, x| acc | x)
-                        .unwrap_or_default();
-                    changed |= node.set_live_out(live_out);
-                }
-
+                changed |= node.set_live_out(live_out(cfg, node));
                 if let Some((func, _)) = node.calls_to_from_cfg(cfg) {
-                    for exit in func.exits().iter() {
-                        // live_out[F_exit] = live_out[F_exit] U (live_out[n] & return-registers)
-                        let func_exit_live_out =
-                            (node.live_out() & RVRegister::return_set()) | exit.live_out();
-                        changed |= exit.set_live_out(func_exit_live_out);
-                    }
-
-                    // live_in[n] = (live_in[F_entry] & argument-registers) U (live_out[n] - caller-saved registers)
-                    let live_in = (func.entry().live_in() & RVRegister::argument_set())
-                        | (node.live_out() - RVRegister::caller_saved_set() - node.kill_reg())
-                        | node.gen_reg();
-                    changed |= node.set_live_in(live_in);
-                } else if let Some((ext_func, _)) =
-                    node.calls_to_some_external_function_from_cfg(cfg)
-                {
-                    // live_in[n] = (live_in[F_entry] & argument-registers) U (live_out[n] - caller-saved registers)
-                    let live_in = (ext_func.arguments() & RVRegister::argument_set())
-                        | (node.live_out() - RVRegister::caller_saved_set() - node.kill_reg())
-                        | node.gen_reg();
-                    changed |= node.set_live_in(live_in);
-                } else if node.is_indirect_call() {
-                    // Unknown callee: assume every argument register is read and
-                    // every caller-saved register is clobbered.
-                    // live_in[n] = argument-registers U (live_out[n] - caller-saved - kill[n]) U gen[n]
-                    let live_in = RVRegister::argument_set()
-                        | (node.live_out() - RVRegister::caller_saved_set() - node.kill_reg())
-                        | node.gen_reg();
-                    changed |= node.set_live_in(live_in);
-                } else if node.is_indirect_jump() && assumed(Assumption::IndirectJumpReadsArguments)
-                {
-                    // Unknown target (e.g. indirect tail call): assume the argument
-                    // registers are read there.
-                    let live_in = RVRegister::argument_set()
-                        | (node.live_out() - node.kill_reg())
-                        | node.gen_reg();
-                    changed |= node.set_live_in(live_in);
-                } else if node.is_ecall() {
-                    let (args, _) = node.known_ecall_signature().unwrap_or_default();
-
-                    // live_in[n] = (live_out[n] - caller-saved) U ecall_args U ecall_ins
-                    // ecall_args = X17 (a7) in every case U inputs to the ecall if known by available value analysis, otherwise empty
-                    let live_in = (node.live_out() - RVRegister::caller_saved_set())
-                        | RVRegister::ecall_always_argument_set()
-                        | args;
-                    changed |= node.set_live_in(live_in);
-                } else {
-                    let live_in = (node.live_out() - node.kill_reg()) | node.gen_reg();
-                    changed |= node.set_live_in(live_in);
+                    changed |= propagate_to_callee_exits(node, &func);
                 }
+                changed |= node.set_live_in(live_in(cfg, node));
             }
         }
         Ok(())
     }
+}
+
+fn live_out(cfg: &Cfg, node: &CfgNode) -> RegisterSet {
+    if node.is_function_return() {
+        function_exit_live_out(cfg, node)
+    } else {
+        cfg.get_nexts(node)
+            .map(|x| x.live_in())
+            .reduce(|acc, x| acc | x)
+            .unwrap_or_default()
+    }
+}
+
+/// At a return, the return registers live after it or after any call to
+/// its function, and the callee-saved registers, which the caller expects
+/// back.
+fn function_exit_live_out(cfg: &Cfg, node: &CfgNode) -> RegisterSet {
+    let live_after_calls = node
+        .functions()
+        .iter()
+        .next()
+        .and_then(|func| {
+            cfg.get_call_sites(func)
+                .map(|x| x.live_out())
+                .reduce(|acc, x| acc | x)
+        })
+        .unwrap_or_default();
+    ((node.live_out() | live_after_calls) & RVRegister::return_set())
+        | RVRegister::callee_saved_set()
+}
+
+/// The return registers live after a call are live at each of the
+/// callee's returns.
+fn propagate_to_callee_exits(call: &CfgNode, func: &Function) -> bool {
+    let mut changed = false;
+    for exit in func.exits().iter() {
+        changed |=
+            exit.set_live_out((call.live_out() & RVRegister::return_set()) | exit.live_out());
+    }
+    changed
+}
+
+fn live_in(cfg: &Cfg, node: &CfgNode) -> RegisterSet {
+    if let Some((func, _)) = node.calls_to_from_cfg(cfg) {
+        (func.entry().live_in() & RVRegister::argument_set()) | live_through_call(node)
+    } else if let Some((ext_func, _)) = node.calls_to_some_external_function_from_cfg(cfg) {
+        (ext_func.arguments() & RVRegister::argument_set()) | live_through_call(node)
+    } else if node.is_indirect_call() {
+        // Unknown callee: assume every argument register is read and
+        // every caller-saved register is clobbered.
+        RVRegister::argument_set() | live_through_call(node)
+    } else if node.is_indirect_jump() && assumed(Assumption::IndirectJumpReadsArguments) {
+        // Unknown target (e.g. indirect tail call): assume the argument
+        // registers are read there.
+        RVRegister::argument_set() | (node.live_out() - node.kill_reg()) | node.gen_reg()
+    } else if node.is_ecall() {
+        let (args, _) = node.known_ecall_signature().unwrap_or_default();
+        (node.live_out() - RVRegister::caller_saved_set())
+            | RVRegister::ecall_always_argument_set()
+            | args
+    } else {
+        (node.live_out() - node.kill_reg()) | node.gen_reg()
+    }
+}
+
+/// The registers live before a call because of what happens after it: those
+/// live after the call that it preserves and does not write, and those the
+/// call instruction itself reads.
+fn live_through_call(node: &CfgNode) -> RegisterSet {
+    (node.live_out() - RVRegister::caller_saved_set() - node.kill_reg()) | node.gen_reg()
 }
 
 impl LivenessPass {
