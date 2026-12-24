@@ -121,31 +121,13 @@ impl FileReader for LSPFileReader {
         path: &str,
         parent_file: Option<uuid::Uuid>,
     ) -> Result<(Uuid, String), FileReaderError> {
-        // if there is an parent_file, find its path and use that as the parent
-        let fulluri = match parent_file {
-            Some(uuid) => {
-                let doc = self.file_uris.get(&uuid).unwrap();
-                lsp_types::Uri::from_str(&(doc.uri.to_owned() + path))
-                    .unwrap()
-                    .to_string()
-            }
-            // otherwise, this is the full path to the file, denoted by its uri
-            None => lsp_types::Uri::from_str(path).unwrap().to_string(),
-        };
-
-        // find file in values of hashmap
-        let doc = self
+        let uri = self.resolve_import_uri(path, parent_file);
+        let (uuid, doc) = self
             .file_uris
-            .clone()
-            .into_iter()
-            .find(|x| x.1.uri == fulluri);
-
-        if doc.is_none() {
-            return Err(FileReaderError::InternalFileNotFound);
-        }
-
-        let doc = doc.unwrap();
-        Ok((doc.0, doc.1.text))
+            .iter()
+            .find(|(_, doc)| doc.uri == uri)
+            .ok_or(FileReaderError::InternalFileNotFound)?;
+        Ok((*uuid, doc.text.clone()))
     }
 
     fn get_base_file(&self) -> Option<uuid::Uuid> {
@@ -154,6 +136,18 @@ impl FileReader for LSPFileReader {
 }
 
 impl LSPFileReader {
+    fn resolve_import_uri(&self, path: &str, parent_file: Option<Uuid>) -> String {
+        match parent_file {
+            Some(uuid) => {
+                let doc = self.file_uris.get(&uuid).unwrap();
+                lsp_types::Uri::from_str(&(doc.uri.to_owned() + path))
+                    .unwrap()
+                    .to_string()
+            }
+            None => lsp_types::Uri::from_str(path).unwrap().to_string(),
+        }
+    }
+
     pub fn new(docs: Vec<RVDocument>) -> Self {
         let mut map = HashMap::new();
         let mut base_file: Option<Uuid> = None;

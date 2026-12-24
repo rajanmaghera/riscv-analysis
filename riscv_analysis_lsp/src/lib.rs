@@ -7,8 +7,6 @@ use serde_wasm_bindgen::to_value;
 use std::collections::{HashMap, HashSet};
 use wasm_bindgen::prelude::*;
 
-// WASM MODULES
-
 #[derive(Default)]
 pub struct WrapperDiag(pub Vec<Diagnostic>);
 
@@ -48,28 +46,12 @@ where
 
 #[wasm_bindgen]
 pub fn riscv_get_diagnostics(docs: JsValue) -> JsValue {
-    // convert docs to Vec<LSPRVDocument>
     let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs).unwrap();
 
-    // parse and lex all files, without imports and collect that info
+    let imported = imported_files(&docs);
+    let root_docs = docs.iter().filter(|doc| !imported.contains(&doc.uri));
 
-    let imported = docs
-        .clone()
-        .into_iter()
-        .map(|doc| RVFileParser::new(LSPFileReader::new(docs.clone())).get_imports(&doc.uri))
-        .reduce(|mut x, y| {
-            x.extend(y);
-            x
-        })
-        .unwrap_or_default();
-
-    // filter out files that are imported by anything
-    let to_parse = docs
-        .clone()
-        .into_iter()
-        .filter(|x| !imported.contains(&x.uri));
-
-    let errs = to_parse
+    let errs = root_docs
         .flat_map(|f| {
             let mut parser = RVFileParser::new(LSPFileReader::new(docs.clone()));
             let items = parser
@@ -82,27 +64,32 @@ pub fn riscv_get_diagnostics(docs: JsValue) -> JsValue {
         })
         .collect::<Vec<LSPRVSingleDiagnostic>>();
 
-    // insert empty vec for each file
-    let mut diag_map = docs
-        .iter()
-        .map(|x| (x.uri.clone(), Vec::new()))
-        .collect::<HashMap<_, _>>();
-
-    // collect all diagnostics by fil
-    for err in errs {
-        let uri = err.uri;
-        let diag = err.diagnostic;
-        let diags = diag_map.entry(uri).or_insert(Vec::new());
-        diags.push(diag);
-    }
-
-    let errs = diag_map
-        .iter()
-        .map(|(uri, diagnostics)| LSPRVDiagnostic {
-            uri: uri.clone(),
-            diagnostics: diagnostics.clone(),
-        })
+    let errs = diagnostics_by_uri(&docs, errs)
+        .into_iter()
+        .map(|(uri, diagnostics)| LSPRVDiagnostic { uri, diagnostics })
         .collect::<Vec<_>>();
 
     serde_wasm_bindgen::to_value(&errs).unwrap()
+}
+
+fn imported_files(docs: &[RVDocument]) -> HashSet<String> {
+    docs.iter()
+        .flat_map(|doc| RVFileParser::new(LSPFileReader::new(docs.to_vec())).get_imports(&doc.uri))
+        .collect()
+}
+
+/// Every document gets an entry, even with no diagnostics, so that the
+/// editor clears the ones it showed before.
+fn diagnostics_by_uri(
+    docs: &[RVDocument],
+    diagnostics: Vec<LSPRVSingleDiagnostic>,
+) -> HashMap<String, Vec<Diagnostic>> {
+    let mut by_uri: HashMap<String, Vec<Diagnostic>> = docs
+        .iter()
+        .map(|doc| (doc.uri.clone(), Vec::new()))
+        .collect();
+    for item in diagnostics {
+        by_uri.entry(item.uri).or_default().push(item.diagnostic);
+    }
+    by_uri
 }
