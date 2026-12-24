@@ -2,12 +2,12 @@ pub mod wrapper {
     use riscv_analysis::parser::{Position, Range};
     use serde::{Deserialize, Serialize};
 
-    #[derive(Serialize, Deserialize, Debug)]
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
     pub struct TestCase {
         pub diagnostics: Vec<DiagnosticTestCase>,
     }
 
-    #[derive(Serialize, Deserialize, Debug)]
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
     pub struct DiagnosticTestCase {
         pub file: Option<String>,
         pub title: String,
@@ -19,7 +19,7 @@ pub mod wrapper {
         pub related: Vec<RelatedTestCase>,
     }
 
-    #[derive(Serialize, Deserialize, Debug)]
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
     pub struct RelatedTestCase {
         pub file: Option<String>,
         pub description: String,

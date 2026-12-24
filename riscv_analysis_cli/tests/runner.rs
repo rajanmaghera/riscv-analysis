@@ -1,7 +1,6 @@
-use riscv_analysis_cli::wrapper::{DiagnosticTestCase, TestCase};
+use riscv_analysis_cli::wrapper::TestCase;
 
 use std::fs;
-use std::iter::zip;
 use std::path::{absolute, Path, PathBuf};
 
 use assert_cmd::Command;
@@ -22,41 +21,19 @@ fn file_to_path(path: Option<String>) -> PathBuf {
     absolute(in_tests_dir(path.unwrap())).unwrap()
 }
 
-fn diagnostic_eq(actual: &DiagnosticTestCase, expected: &DiagnosticTestCase) -> bool {
-    // Check if the paths refer to the same file, since they may not have equal
-    // content. For example /full/to/a.s and a.s could refer to the same file.
-    let actual_path = file_to_path(actual.file.clone());
-    let expected_path = file_to_path(expected.file.clone());
-
-    actual.title == expected.title
-        && actual_path == expected_path
-        && actual.description == expected.description
-        && actual.level == expected.level
-        && actual.range == expected.range
-        && actual.related.len() == expected.related.len()
-        && actual.related.iter().zip(&expected.related).all(|(a, e)| {
-            file_to_path(a.file.clone()) == file_to_path(e.file.clone())
-                && a.description == e.description
-                && a.range == e.range
-        })
-}
-
-fn output_eq(actual: TestCase, expected: TestCase) -> bool {
-    if actual.diagnostics.len() != expected.diagnostics.len() {
-        println!("actual: {:#?}", actual.diagnostics);
-        println!("expected: {:#?}", expected.diagnostics);
-        return false;
-    }
-
-    for (a, e) in zip(actual.diagnostics, expected.diagnostics) {
-        if !diagnostic_eq(&a, &e) {
-            println!("actual: {:#?}", a);
-            println!("expected: {:#?}", e);
-            return false;
+// Check if the paths refer to the same file, since they may not have equal
+// content. For example /full/to/a.s and a.s could refer to the same file.
+fn with_absolute_paths(mut case: TestCase) -> TestCase {
+    let absolute = |file: &mut Option<String>| {
+        *file = Some(file_to_path(file.take()).display().to_string());
+    };
+    for diagnostic in &mut case.diagnostics {
+        absolute(&mut diagnostic.file);
+        for related in &mut diagnostic.related {
+            absolute(&mut related.file);
         }
     }
-
-    true
+    case
 }
 
 fn run_test(asm: PathBuf, results: PathBuf) {
@@ -73,7 +50,7 @@ fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
     let expected_str = fs::read_to_string(in_tests_dir(results)).unwrap();
     let expected: TestCase = serde_json::from_str(&expected_str).unwrap();
 
-    assert!(output_eq(actual, expected));
+    assert_eq!(with_absolute_paths(actual), with_absolute_paths(expected));
 }
 
 /// Run `rva fix` on `asm` and compare its output with the `expected` file.
@@ -102,6 +79,24 @@ fn run_fix_refusal_test(asm: PathBuf, message: &str) {
 fn no_args() {
     let mut cmd = rva_bin();
     cmd.assert().failure();
+}
+
+#[test]
+fn missing_file_is_an_error_not_a_panic() {
+    for command in ["lint", "fix"] {
+        let out = rva_bin()
+            .arg(command)
+            .arg("no-such-file.s")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.starts_with(&format!("rva {command}: unable to read no-such-file.s: ")),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("panicked"), "{stderr}");
+    }
 }
 
 #[test]

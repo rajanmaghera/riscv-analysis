@@ -23,3 +23,6 @@ features = [
     "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
     "js"
 ]
+
+[lints]
+workspace = true

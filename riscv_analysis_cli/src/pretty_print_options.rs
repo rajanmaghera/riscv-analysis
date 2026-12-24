@@ -40,7 +40,7 @@ impl PrettyPrintOptions {
         self
     }
 
-    /// Set the all_files option.
+    /// Set the `all_files` option.
     pub fn all_files(mut self, value: bool) -> Self {
         self.all_files = value;
         self

@@ -9,6 +9,18 @@ pub enum FileReaderError {
     InvalidPath,
 }
 
+impl std::fmt::Display for FileReaderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FileReaderError::IOErr(err) => write!(f, "{err}"),
+            FileReaderError::InternalFileNotFound => write!(f, "file not found"),
+            FileReaderError::FileAlreadyRead(path) => write!(f, "{path} was already read"),
+            FileReaderError::Unexpected => write!(f, "unexpected error"),
+            FileReaderError::InvalidPath => write!(f, "invalid path"),
+        }
+    }
+}
+
 pub trait FileReader: Sized + Clone {
     /// Import and read a file into the reader.
     ///

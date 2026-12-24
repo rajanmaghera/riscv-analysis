@@ -1,6 +1,6 @@
 mod printer;
 use pretty_print_options::PrettyPrintOptions;
-use printer::*;
+use printer::{ErrorDisplay, JSONPrint, PrettyPrint};
 mod pretty_print_options;
 
 use riscv_analysis::fix::{apply_manipulations, fix_stack};
@@ -19,9 +19,10 @@ use riscv_analysis::passes::LintPass;
 use riscv_analysis::passes::{Manager, PhaseTimings};
 
 use clap::{Args, Parser, Subcommand};
+use riscv_analysis::cfg::RegisterSet;
 use riscv_analysis::parser::{
-    HasRegisterSets, InstructionProperties, LabelString, Position, ProgramEntryType, RVRegister,
-    RVToken, Range, TokenType, With,
+    HasRegisterSets, InstructionProperties, LabelString, Position, ProgramEntryType,
+    RVParserOutput, RVRegister, RVToken, Range, TokenType, With,
 };
 use riscv_analysis::reader::{FileReader, FileReaderError};
 
@@ -61,28 +62,28 @@ impl FromStr for FunctionDef {
     type Err = &'static str;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let error_msg = "function name not in format \"func_name:a0,a1:a0\"";
-        let (name, args_rets) = s.split_once(":").ok_or(error_msg)?;
-        let (args, rets) = args_rets.split_once(":").ok_or(error_msg)?;
+        let (name, args_rets) = s.split_once(':').ok_or(error_msg)?;
+        let (args, rets) = args_rets.split_once(':').ok_or(error_msg)?;
 
         Ok(Self {
             name: name.to_string(),
             arg_registers: args
-                .split(",")
+                .split(',')
                 .filter_map(|x| {
                     if x.is_empty() {
                         None
                     } else {
-                        Some(RVRegister::from_str(x).map_err(|_| error_msg))
+                        Some(RVRegister::from_str(x).map_err(|()| error_msg))
                     }
                 })
                 .collect::<Result<HashSet<_>, _>>()?,
             ret_registers: rets
-                .split(",")
+                .split(',')
                 .filter_map(|x| {
                     if x.is_empty() {
                         None
                     } else {
-                        Some(RVRegister::from_str(x).map_err(|_| error_msg))
+                        Some(RVRegister::from_str(x).map_err(|()| error_msg))
                     }
                 })
                 .collect::<Result<HashSet<_>, _>>()?,
@@ -91,6 +92,7 @@ impl FromStr for FunctionDef {
 }
 
 #[derive(Args)]
+#[expect(clippy::struct_excessive_bools)]
 struct Lint {
     /// Input file
     path: PathBuf,
@@ -252,9 +254,9 @@ impl IOFileReader {
             let full_path = PathBuf::from_str(path).map_err(|_| FileReaderError::InvalidPath)?;
             Ok(full_path
                 .canonicalize()
-                .map_err(|_| FileReaderError::Unexpected)?
+                .map_err(|err| FileReaderError::IOErr(err.to_string()))?
                 .to_str()
-                .ok_or(FileReaderError::Unexpected)?
+                .ok_or(FileReaderError::InvalidPath)?
                 .to_owned())
         }
     }
@@ -325,121 +327,41 @@ struct Analysis {
 }
 
 /// Parse, analyse and lint `path` with `args`.
-fn analyze(path: &std::path::Path, args: &AnalysisArgs, timings: &mut PhaseTimings) -> Analysis {
+fn analyze(
+    path: &std::path::Path,
+    args: &AnalysisArgs,
+    timings: &mut PhaseTimings,
+) -> Result<Analysis, String> {
     Assumptions::without(args.ablate.iter().copied()).set_current();
     riscv_analysis::parser::set_psabi_results(args.result_registers == "a0-a1");
-    let reader = IOFileReader::new();
     let cli_args_filename = Uuid::new_v4();
-    let program_entry_type = match (args.no_program_entry_at_start, &args.program_entry_label) {
-        (_, Some(label)) => ProgramEntryType::LookForLabel(With::new(
-            LabelString::new(label.clone()),
-            RVToken::new(
-                TokenType::Label(label.clone()),
-                label.clone(),
-                Range::new(
-                    Position::new(0, 0, 0),
-                    Position::new(0, label.len(), label.len()),
-                ),
-                cli_args_filename,
-            ),
-        )),
-        (false, None) => ProgramEntryType::FirstInstruction,
-        (true, None) => ProgramEntryType::None,
-    };
-    let mut parser = RVFileParser::new(reader);
+    let program_entry_type = program_entry(args, cli_args_filename);
+    let mut parser = RVFileParser::new(IOFileReader::new());
 
-    let mut diags = Vec::new();
+    let path_text = path
+        .to_str()
+        .ok_or_else(|| format!("{} is not a UTF-8 path", path.display()))?;
     let parsed = timings
-        .time("parse", || {
-            parser.parse_from_file(
-                path.to_str().expect("unable to convert path to string"),
-                false,
-            )
-        })
-        .expect("unable to read file");
-    diags.extend(parsed.errors.iter().cloned().map(DiagnosticItem::from));
-
-    let named_functions: HashSet<String> = args
-        .function_names
+        .time("parse", || parser.parse_from_file(path_text, false))
+        .map_err(|err| format!("unable to read {}: {err}", path.display()))?;
+    let mut diags: Vec<DiagnosticItem> = parsed
+        .errors
         .iter()
-        .flatten()
-        .map(|item| item.name.clone())
+        .cloned()
+        .map(DiagnosticItem::from)
         .collect();
-    let mut seen_call_targets = HashSet::new();
-    let undefined_call_targets: Vec<_> = if args.undefined_calls_are_external {
-        parsed
-            .nodes
-            .iter()
-            .filter_map(InstructionProperties::calls_to)
-            .filter(|label| {
-                !parsed.all_defined_labels.contains(label)
-                    && !named_functions.contains(label.get().as_str())
-            })
-            .filter(|label| seen_call_targets.insert(label.get().as_str().to_string()))
-            .map(|label| {
-                (
-                    label,
-                    RVRegister::argument_set(),
-                    [RVRegister::X10, RVRegister::X11].into_iter().collect(),
-                )
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let function_names = match (
-        args.function_names.clone(),
-        undefined_call_targets.is_empty(),
-    ) {
-        (None, true) => None,
-        (names, _) => Some(names.unwrap_or_default()),
-    };
 
     let mut findings = Vec::new();
     let cfg = match Manager::gen_full_cfg_timed(
         &parsed,
-        function_names.map(|x| {
-            x.into_iter()
-                .map(|item| {
-                    (
-                        With::new(
-                            LabelString::new(item.name.clone()),
-                            RVToken::new(
-                                TokenType::Label(item.name.clone()),
-                                item.name.clone(),
-                                Range::new(
-                                    Position::new(0, 0, 0),
-                                    Position::new(0, item.name.len(), item.name.len()),
-                                ),
-                                cli_args_filename,
-                            ),
-                        ),
-                        item.arg_registers.into_iter().collect(),
-                        item.ret_registers.into_iter().collect(),
-                    )
-                })
-                .chain(undefined_call_targets)
-                .collect()
-        }),
+        function_signatures(args, &parsed, cli_args_filename),
         &program_entry_type,
         timings,
     ) {
         Ok(full_cfg) => {
-            let mut errs = DiagnosticManager::new();
-            let mut manager = Manager::new();
-            manager.register_and_enable_built_in_passes();
-            manager.register_pass(Box::new(StackPass::with_alignment(args.stack_alignment)));
-            manager.enable_pass(StackPass::new().get_pass_name());
-            timings.time("lints", || manager.run_diagnostics(&full_cfg, &mut errs));
-            diags.extend(errs.iter().map(DiagnosticItem::from_displayable));
-            findings.extend(errs.iter().map(|d| Finding {
-                code: d.get_error_code(),
-                definite: d.get_certainty() != DiagnosticCertainty::MightBeTrue,
-                file: d.file(),
-                line: d.range().start().zero_idx_line(),
-                text: d.raw_text(),
-                description: d.get_long_description(),
-            }));
+            let (lint_diags, lint_findings) = lint(&full_cfg, args, timings);
+            diags.extend(lint_diags);
+            findings = lint_findings;
             Some(full_cfg)
         }
         Err(err) => {
@@ -447,17 +369,202 @@ fn analyze(path: &std::path::Path, args: &AnalysisArgs, timings: &mut PhaseTimin
             None
         }
     };
-    Analysis {
+    Ok(Analysis {
         parser,
         diags,
         findings,
         parsed_cleanly: parsed.errors.is_empty(),
         cfg,
+    })
+}
+
+fn program_entry(args: &AnalysisArgs, file: Uuid) -> ProgramEntryType {
+    match (args.no_program_entry_at_start, &args.program_entry_label) {
+        (_, Some(label)) => ProgramEntryType::LookForLabel(cli_label(label, file)),
+        (false, None) => ProgramEntryType::FirstInstruction,
+        (true, None) => ProgramEntryType::None,
     }
 }
 
-fn run_fix(fix: Fix) -> i32 {
-    let before = analyze(&fix.path, &fix.analysis, &mut PhaseTimings::default());
+/// A label named on the command line, with a token that points at no real source.
+fn cli_label(name: &str, file: Uuid) -> With<LabelString> {
+    With::new(
+        LabelString::new(name.to_string()),
+        RVToken::new(
+            TokenType::Label(name.to_string()),
+            name,
+            Range::new(
+                Position::new(0, 0, 0),
+                Position::new(0, name.len(), name.len()),
+            ),
+            file,
+        ),
+    )
+}
+
+type FunctionSignature = (With<LabelString>, RegisterSet, RegisterSet);
+
+/// The functions given with `--function`, and, with `--undefined-calls-are-external`, the
+/// targets of calls to labels the program doesn't define.
+fn function_signatures(
+    args: &AnalysisArgs,
+    parsed: &RVParserOutput,
+    file: Uuid,
+) -> Option<HashSet<FunctionSignature>> {
+    let undefined = undefined_call_targets(args, parsed);
+    if args.function_names.is_none() && undefined.is_empty() {
+        return None;
+    }
+    Some(
+        args.function_names
+            .iter()
+            .flatten()
+            .map(|item| {
+                (
+                    cli_label(&item.name, file),
+                    item.arg_registers.iter().copied().collect(),
+                    item.ret_registers.iter().copied().collect(),
+                )
+            })
+            .chain(undefined)
+            .collect(),
+    )
+}
+
+fn undefined_call_targets(args: &AnalysisArgs, parsed: &RVParserOutput) -> Vec<FunctionSignature> {
+    if !args.undefined_calls_are_external {
+        return Vec::new();
+    }
+    let named_functions: HashSet<&str> = args
+        .function_names
+        .iter()
+        .flatten()
+        .map(|item| item.name.as_str())
+        .collect();
+    let mut seen_call_targets = HashSet::new();
+    parsed
+        .nodes
+        .iter()
+        .filter_map(InstructionProperties::calls_to)
+        .filter(|label| {
+            !parsed.all_defined_labels.contains(label)
+                && !named_functions.contains(label.get().as_str())
+        })
+        .filter(|label| seen_call_targets.insert(label.get().as_str().to_string()))
+        .map(|label| {
+            (
+                label,
+                RVRegister::argument_set(),
+                [RVRegister::X10, RVRegister::X11].into_iter().collect(),
+            )
+        })
+        .collect()
+}
+
+fn lint(
+    cfg: &riscv_analysis::cfg::Cfg,
+    args: &AnalysisArgs,
+    timings: &mut PhaseTimings,
+) -> (Vec<DiagnosticItem>, Vec<Finding>) {
+    let mut errs = DiagnosticManager::new();
+    let mut manager = Manager::new();
+    manager.register_and_enable_built_in_passes();
+    manager.register_pass(Box::new(StackPass::with_alignment(args.stack_alignment)));
+    manager.enable_pass(StackPass::new().get_pass_name());
+    timings.time("lints", || manager.run_diagnostics(cfg, &mut errs));
+    let diags = errs.iter().map(DiagnosticItem::from_displayable).collect();
+    let findings = errs
+        .iter()
+        .map(|d| Finding {
+            code: d.get_error_code(),
+            definite: d.get_certainty() != DiagnosticCertainty::MightBeTrue,
+            file: d.file(),
+            line: d.range().start().zero_idx_line(),
+            text: d.raw_text(),
+            description: d.get_long_description(),
+        })
+        .collect();
+    (diags, findings)
+}
+
+struct FixPlan {
+    manipulations: Vec<riscv_analysis::fix::Manipulation>,
+    fixed_functions: Vec<String>,
+    refused: Vec<(String, String)>,
+    status: i32,
+}
+
+/// The edits that fix each function `fix` selects, and the functions it can't fix.
+fn plan_fixes(fix: &Fix, before: &Analysis, cfg: &riscv_analysis::cfg::Cfg, base: Uuid) -> FixPlan {
+    let flagged: HashSet<String> = keyed_findings(before)
+        .into_iter()
+        .filter(|(key, _)| key.family == "callee-saved-register-not-restored")
+        .flat_map(|(key, _)| {
+            key.function
+                .split(',')
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut functions: Vec<_> = cfg.get_all_functions().collect();
+    functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
+    let mut found = HashSet::new();
+    let mut plan = FixPlan {
+        manipulations: Vec::new(),
+        fixed_functions: Vec::new(),
+        refused: Vec::new(),
+        status: 0,
+    };
+    for func in functions {
+        let names: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
+        if !fix.functions.is_empty() && !names.iter().any(|n| fix.functions.contains(n)) {
+            continue;
+        }
+        found.extend(names);
+        if fix.only_flagged && !flagged.contains(&function_name(func)) {
+            continue;
+        }
+        let edits = match fix_stack(cfg, func) {
+            Ok(edits) => edits,
+            Err(reason) => {
+                eprintln!("rva fix: not fixing {}: {reason}", func.name());
+                plan.refused.push((function_name(func), reason.to_string()));
+                plan.status = 1;
+                continue;
+            }
+        };
+        if edits.iter().any(|edit| edit.file() != base) {
+            eprintln!(
+                "rva fix: not fixing {}: it is not in {}",
+                func.name(),
+                fix.path.display()
+            );
+            plan.refused
+                .push((function_name(func), "it is in an included file".to_string()));
+            continue;
+        }
+        if !edits.is_empty() {
+            plan.fixed_functions.push(function_name(func));
+        }
+        plan.manipulations.extend(edits);
+    }
+    for name in &fix.functions {
+        if !found.contains(name) {
+            eprintln!("rva fix: no function named {name}");
+            plan.status = 1;
+        }
+    }
+    plan
+}
+
+fn run_fix(fix: &Fix) -> i32 {
+    let before = match analyze(&fix.path, &fix.analysis, &mut PhaseTimings::default()) {
+        Ok(before) => before,
+        Err(err) => {
+            eprintln!("rva fix: {err}");
+            return 2;
+        }
+    };
     if !before.parsed_cleanly {
         eprintln!(
             "rva fix: {} has parse errors; run `rva lint` first",
@@ -472,72 +579,21 @@ fn run_fix(fix: Fix) -> i32 {
         );
         return 2;
     };
-    let base = before
-        .parser
-        .reader
+    let reader = &before.parser.reader;
+    let Some((base, source)) = reader
         .get_base_file()
-        .expect("base file was read");
-    let source = before
-        .parser
-        .reader
-        .get_text(base)
-        .expect("base file was read");
+        .and_then(|base| Some((base, reader.get_text(base)?)))
+    else {
+        eprintln!("rva fix: {} was not read", fix.path.display());
+        return 2;
+    };
 
-    let flagged: HashSet<String> = keyed_findings(&before)
-        .into_iter()
-        .filter(|(key, _)| key.family == "callee-saved-register-not-restored")
-        .flat_map(|(key, _)| {
-            key.function
-                .split(',')
-                .map(str::to_string)
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    let mut functions: Vec<_> = cfg.get_all_functions().collect();
-    functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
-    let mut found = HashSet::new();
-    let mut manipulations = Vec::new();
-    let mut fixed_functions = Vec::new();
-    let mut refused = Vec::new();
-    let mut status = 0;
-    for func in functions {
-        let names: Vec<String> = func.labels().iter().map(|l| l.get().to_string()).collect();
-        if !fix.functions.is_empty() && !names.iter().any(|n| fix.functions.contains(n)) {
-            continue;
-        }
-        found.extend(names);
-        if fix.only_flagged && !flagged.contains(&function_name(func)) {
-            continue;
-        }
-        let edits = match fix_stack(cfg, func) {
-            Ok(edits) => edits,
-            Err(reason) => {
-                eprintln!("rva fix: not fixing {}: {reason}", func.name());
-                refused.push((function_name(func), reason.to_string()));
-                status = 1;
-                continue;
-            }
-        };
-        if edits.iter().any(|edit| edit.file() != base) {
-            eprintln!(
-                "rva fix: not fixing {}: it is not in {}",
-                func.name(),
-                fix.path.display()
-            );
-            refused.push((function_name(func), "it is in an included file".to_string()));
-            continue;
-        }
-        if !edits.is_empty() {
-            fixed_functions.push(function_name(func));
-        }
-        manipulations.extend(edits);
-    }
-    for name in &fix.functions {
-        if !found.contains(name) {
-            eprintln!("rva fix: no function named {name}");
-            status = 1;
-        }
-    }
+    let FixPlan {
+        manipulations,
+        fixed_functions,
+        refused,
+        status,
+    } = plan_fixes(fix, &before, cfg, base);
 
     let fixed = apply_manipulations(&source, &manipulations);
     let written = match (fix.in_place, &fix.output, fix.verify) {
@@ -552,7 +608,7 @@ fn run_fix(fix: Fix) -> i32 {
     }
 
     if fix.verify {
-        match verify(&fix, &before, &fixed, &fixed_functions, &refused) {
+        match verify(fix, &before, &fixed, &fixed_functions, &refused) {
             Ok(report) => println!("{}", serde_json::to_string_pretty(&report).unwrap()),
             Err(err) => {
                 eprintln!("rva fix --verify: {err}");
@@ -664,7 +720,13 @@ fn verify(
         .with_file_name(format!(".{name}.rva-fix-{}.s", std::process::id()));
     std::fs::write(&copy, fixed).map_err(|e| format!("unable to write {}: {e}", copy.display()))?;
     let after = analyze(&copy, &fix.analysis, &mut PhaseTimings::default());
-    let _ = std::fs::remove_file(&copy);
+    if let Err(err) = std::fs::remove_file(&copy) {
+        eprintln!(
+            "rva fix --verify: unable to remove {}: {err}",
+            copy.display()
+        );
+    }
+    let after = after?;
 
     let strongest_certainty_by_key = |items: Vec<(FindingKey, bool)>| {
         let mut map: HashMap<FindingKey, bool> = HashMap::new();
@@ -712,84 +774,102 @@ fn verify(
     }))
 }
 
+fn run_lint(lint: &Lint) -> i32 {
+    let start = std::time::Instant::now();
+    let mut timings = if lint.timings {
+        PhaseTimings::enabled()
+    } else {
+        PhaseTimings::default()
+    };
+    let Analysis {
+        parser,
+        mut diags,
+        cfg,
+        ..
+    } = match analyze(&lint.path, &lint.analysis, &mut timings) {
+        Ok(analysis) => analysis,
+        Err(err) => {
+            eprintln!("rva lint: {err}");
+            return 2;
+        }
+    };
+    if let (Some(full_cfg), Some(out)) = (&cfg, &lint.functions_out) {
+        write_functions(full_cfg, &parser, out);
+    }
+    if let Some(full_cfg) = &cfg {
+        if lint.yaml {
+            let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
+            println!("{}", serde_yaml::to_string(&wrapped).unwrap());
+        } else if lint.debug {
+            println!("{full_cfg}");
+        }
+    }
+
+    if lint.timings {
+        let mut fields: Vec<String> = timings
+            .phases
+            .iter()
+            .map(|(name, d)| format!("\"{name}\": {}", d.as_micros()))
+            .collect();
+        fields.push(format!("\"total\": {}", start.elapsed().as_micros()));
+        eprintln!("{{\"timings_us\": {{{}}}}}", fields.join(", "));
+    }
+
+    if !lint.no_output {
+        diags.sort();
+
+        if lint.json {
+            let mut printer = JSONPrint::new(diags);
+            printer.display_errors(&parser);
+        } else {
+            let mut printer = PrettyPrint::new(
+                diags,
+                PrettyPrintOptions::new()
+                    .color(!lint.no_color)
+                    .compact(lint.compact)
+                    .all_files(lint.all_files),
+            );
+            printer.display_errors(&parser);
+            #[cfg(feature = "c229")]
+            println ! ("You are using an alpha version of this software. Please report any bugs to the developers.");
+        }
+    }
+
+    0
+}
+
+/// Write the function(s) each instruction belongs to, as JSON lines, to `out`.
+fn write_functions(
+    cfg: &riscv_analysis::cfg::Cfg,
+    parser: &RVFileParser<IOFileReader>,
+    out: &std::path::Path,
+) {
+    let mut text = String::new();
+    for node in cfg.iter_source() {
+        let rv = node.node();
+        let mut names: Vec<String> = node.functions().iter().map(|f| function_name(f)).collect();
+        names.sort();
+        let file = parser.reader.get_filename(rv.file()).unwrap_or_default();
+        text.push_str(
+            &serde_json::json!({
+                "file": file,
+                "line": rv.range().start().zero_idx_line() + 1,
+                "functions": names,
+            })
+            .to_string(),
+        );
+        text.push('\n');
+    }
+    if let Err(err) = std::fs::write(out, text) {
+        eprintln!("rva lint: unable to write {}: {err}", out.display());
+    }
+}
+
 fn main() {
     let args = Cli::parse();
     match args.command {
-        Commands::Fix(fix) => std::process::exit(run_fix(fix)),
-        Commands::Lint(lint) => {
-            let start = std::time::Instant::now();
-            let mut timings = if lint.timings {
-                PhaseTimings::enabled()
-            } else {
-                PhaseTimings::default()
-            };
-            let Analysis {
-                parser,
-                mut diags,
-                cfg,
-                ..
-            } = analyze(&lint.path, &lint.analysis, &mut timings);
-            if let (Some(full_cfg), Some(out)) = (&cfg, &lint.functions_out) {
-                let mut text = String::new();
-                for node in full_cfg.iter_source() {
-                    let rv = node.node();
-                    let mut names: Vec<String> =
-                        node.functions().iter().map(|f| function_name(f)).collect();
-                    names.sort();
-                    let file = parser.reader.get_filename(rv.file()).unwrap_or_default();
-                    text.push_str(
-                        &serde_json::json!({
-                            "file": file,
-                            "line": rv.range().start().zero_idx_line() + 1,
-                            "functions": names,
-                        })
-                        .to_string(),
-                    );
-                    text.push('\n');
-                }
-                if let Err(err) = std::fs::write(out, text) {
-                    eprintln!("rva lint: unable to write {}: {err}", out.display());
-                }
-            }
-            if let Some(full_cfg) = &cfg {
-                if lint.yaml {
-                    let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
-                    println!("{}", serde_yaml::to_string(&wrapped).unwrap());
-                } else if lint.debug {
-                    println!("{}", full_cfg);
-                }
-            }
-
-            if lint.timings {
-                let mut fields: Vec<String> = timings
-                    .phases
-                    .iter()
-                    .map(|(name, d)| format!("\"{name}\": {}", d.as_micros()))
-                    .collect();
-                fields.push(format!("\"total\": {}", start.elapsed().as_micros()));
-                eprintln!("{{\"timings_us\": {{{}}}}}", fields.join(", "));
-            }
-
-            if !lint.no_output {
-                diags.sort();
-
-                if lint.json {
-                    let mut printer = JSONPrint::new(diags);
-                    printer.display_errors(&parser);
-                } else {
-                    let mut printer = PrettyPrint::new(
-                        diags,
-                        PrettyPrintOptions::new()
-                            .color(!lint.no_color)
-                            .compact(lint.compact)
-                            .all_files(lint.all_files),
-                    );
-                    printer.display_errors(&parser);
-                    #[cfg(feature = "c229")]
-                    println ! ("You are using an alpha version of this software. Please report any bugs to the developers.");
-                }
-            }
-        }
+        Commands::Fix(fix) => std::process::exit(run_fix(&fix)),
+        Commands::Lint(lint) => std::process::exit(run_lint(&lint)),
         #[cfg(feature = "analysis_debugger")]
         Commands::DebugParse(debu) => {
             let reader = IOFileReader::new();

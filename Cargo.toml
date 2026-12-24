@@ -5,3 +5,30 @@ members = [
     "riscv_analysis_lsp",
     "riscv_analysis_cli",
 ]
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+as_underscore = "deny"
+clone_on_ref_ptr = "deny"
+dbg_macro = "deny"
+decimal_literal_representation = "deny"
+deref_by_slicing = "deny"
+empty_drop = "deny"
+empty_structs_with_brackets = "deny"
+exit = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+let_underscore_must_use = "deny"
+panic_in_result_fn = "deny"
+shadow_unrelated = "deny"
+string_slice = "deny"
+todo = "deny"
+try_err = "deny"
+unseparated_literal_suffix = "deny"
+use_debug = "deny"
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+multiple_crate_versions = "allow"
+mutable_key_type = "allow"
