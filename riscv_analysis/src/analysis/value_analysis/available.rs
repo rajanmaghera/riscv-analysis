@@ -95,7 +95,6 @@ impl GenerationPass for AvailableValuePass {
                     }
                 }
 
-                // If a maybe terminating instruction will not terminate
                 if node.might_terminate() && will_maybe_not_halt(&node.node(), &val_out) {
                     nodes_to_promote.push(Rc::clone(node));
                 }

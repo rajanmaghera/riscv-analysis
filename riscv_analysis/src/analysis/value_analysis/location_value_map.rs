@@ -1,7 +1,7 @@
 use crate::analysis::{Location, MemoryRangeMap, Value};
 use crate::parser::RVRegister;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::ops::Range;
 
@@ -71,8 +71,6 @@ impl LocValueMap {
         Ok(())
     }
 
-    // TODO: Test this function
-
     /// Join for when we only need to join register values
     pub fn join_registers(&mut self, others: impl IntoIterator<Item = (RVRegister, Value)>) {
         for (reg, value) in others {
@@ -84,29 +82,7 @@ impl LocValueMap {
     }
 
     pub fn join(&mut self, other: &LocValueMap) {
-        // Find keys in both
-        let keys_a: HashSet<_> = self.register_map.keys().copied().collect();
-        let keys_b: HashSet<_> = other.register_map.keys().copied().collect();
-
-        // Split into three sets
-        // Don't need to do anything to those only in a (undef in b)
-        let in_both = keys_a.intersection(&keys_b);
-        let only_in_b = keys_b.difference(&keys_a);
-
-        // For the keys in both, call join
-        for key in in_both {
-            if let (Some(a), Some(b)) = (self.register_map.get(key), other.register_map.get(key)) {
-                self.register_map.insert(*key, a.join(*b));
-            }
-        }
-
-        // For keys in only_b, extend to a
-        for key in only_in_b {
-            if let Some(b) = other.register_map.get(key) {
-                self.register_map.insert(*key, *b);
-            }
-        }
-
+        self.join_registers(other.register_map.iter().map(|(reg, value)| (*reg, *value)));
         self.memory_range_map.join(&other.memory_range_map);
     }
 }
@@ -150,5 +126,20 @@ mod jointests {
         tmp_map_b.join(&map_a);
         assert_eq!(tmp_map_b, map_a);
         assert_eq!(tmp_map_b.to_string(), "ra => 1;sp => 2;gp => 3;");
+    }
+
+    #[test]
+    fn join_combines_registers_set_in_both() {
+        let mut map_a = LocValueMap::from_iter([
+            (RVRegister::X1, Value::Const(1)),
+            (RVRegister::X2, Value::Const(2)),
+        ]);
+        let map_b = LocValueMap::from_iter([
+            (RVRegister::X1, Value::Const(1)),
+            (RVRegister::X2, Value::Const(3)),
+            (RVRegister::X3, Value::Unknown),
+        ]);
+        map_a.join(&map_b);
+        assert_eq!(map_a.to_string(), "ra => 1;sp => Tc;gp => T;");
     }
 }

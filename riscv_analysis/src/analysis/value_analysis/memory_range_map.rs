@@ -119,20 +119,20 @@ impl MemoryRangeMap {
         let mut merged = BTreeMap::new();
         let mut iter = self.ranges.iter();
 
-        let Some(mut current) = iter.next().map(|(k, v)| (*k, *v)) else {
+        let Some((&first_start, &(first_end, first_val))) = iter.next() else {
             return;
         };
+        let (mut start, mut end, mut val) = (first_start, first_end, first_val);
 
-        for next in iter {
-            // If this range can be merged, set the current's end to the next's end
-            if current.1 .0 == *next.0 && current.1 .1 == next.1 .1 {
-                current.1 .0 = next.1 .0;
+        for (&next_start, &(next_end, next_val)) in iter {
+            if end == next_start && val == next_val {
+                end = next_end;
             } else {
-                merged.insert(current.0, current.1);
-                current = (*next.0, *next.1);
+                merged.insert(start, (end, val));
+                (start, end, val) = (next_start, next_end, next_val);
             }
         }
-        merged.insert(current.0, current.1);
+        merged.insert(start, (end, val));
         self.ranges = merged
             .into_iter()
             .filter(|&(_, (_, ref v))| *v != Value::Undefined)
@@ -350,7 +350,8 @@ mod tests {
     fn alignment_check_panics() {
         let result = std::panic::catch_unwind(|| {
             let mut mem = MemoryRangeMap::new();
-            mem.insert(3, Value::Unknown); // Not aligned
+            let unaligned_offset = 3;
+            mem.insert(unaligned_offset, Value::Unknown);
         });
         assert!(result.is_err());
     }
