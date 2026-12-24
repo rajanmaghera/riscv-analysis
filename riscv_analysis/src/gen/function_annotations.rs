@@ -65,7 +65,14 @@ impl GenerationPass for FunctionMarkupPass {
         // This pass is run again whenever new edges are found. Each run creates
         // new functions, so remove the ones from a previous run first.
         cfg.clear_functions();
+        Self::create_functions(cfg);
+        Self::mark_call_sites(cfg);
+        Ok(())
+    }
+}
 
+impl FunctionMarkupPass {
+    fn create_functions(cfg: &mut Cfg) {
         let mut functions_to_insert = Vec::new();
         for entry in cfg.clone().iter_source() {
             if !entry.is_function_entry() {
@@ -92,10 +99,9 @@ impl GenerationPass for FunctionMarkupPass {
         for (label, func) in functions_to_insert {
             cfg.insert_function(label, func);
         }
+    }
 
-        // Pass 2: on each function, mark up the function call instructions that call
-        // that function.
-
+    fn mark_call_sites(cfg: &mut Cfg) {
         let mut functions_to_call_sites = Vec::new();
         for node in cfg.iter_source() {
             if let Some((func, _)) = node.calls_to_from_cfg(cfg) {
@@ -106,8 +112,6 @@ impl GenerationPass for FunctionMarkupPass {
         for (func, call_site) in functions_to_call_sites {
             cfg.insert_call_site(&func, call_site);
         }
-
-        Ok(())
     }
 }
 
