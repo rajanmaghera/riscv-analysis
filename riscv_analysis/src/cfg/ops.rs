@@ -25,14 +25,14 @@ impl RVInst {
     #[must_use]
     pub fn math_op(self) -> Option<MathOp> {
         match self {
-            RVInst::Add | RVInst::Addi => Some(MathOp::Add),
+            RVInst::Add | RVInst::Addi | RVInst::Addw | RVInst::Addiw => Some(MathOp::Add),
             RVInst::And | RVInst::Andi => Some(MathOp::And),
             RVInst::Or | RVInst::Ori => Some(MathOp::Or),
-            RVInst::Sll | RVInst::Slli => Some(MathOp::Sll),
+            RVInst::Sll | RVInst::Slli | RVInst::Sllw | RVInst::Slliw => Some(MathOp::Sll),
             RVInst::Slt | RVInst::Slti => Some(MathOp::Slt),
             RVInst::Sltu | RVInst::Sltiu => Some(MathOp::Sltu),
-            RVInst::Sra | RVInst::Srai => Some(MathOp::Sra),
-            RVInst::Srl | RVInst::Srli => Some(MathOp::Srl),
+            RVInst::Sra | RVInst::Srai | RVInst::Sraw | RVInst::Sraiw => Some(MathOp::Sra),
+            RVInst::Srl | RVInst::Srli | RVInst::Srlw | RVInst::Srliw => Some(MathOp::Srl),
             RVInst::Sub => Some(MathOp::Sub),
             RVInst::Xor | RVInst::Xori => Some(MathOp::Xor),
             RVInst::Mul => Some(MathOp::Mul),
