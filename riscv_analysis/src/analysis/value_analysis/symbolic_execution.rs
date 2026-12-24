@@ -101,10 +101,8 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             } else {
                 Value::UnknownConst
             };
-            let inst = instruction.inst();
-            // TODO fix:
-            let output = if inst == RVInst::Lui {
-                operate_arithmetic_on_value_types(&MathOp::Sll, b, Value::Const(20))
+            let output = if instruction.inst() == RVInst::Lui {
+                b
             } else {
                 // TODO remove panic
                 operate_arithmetic_on_value_types(&instruction.inst().math_op().unwrap(), a, b)
@@ -222,5 +220,43 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
         RVInstructionNode::Csr(Csr { rd, .. }) | RVInstructionNode::CsrI(CsrI { rd, .. }) => {
             map.insert(&Location::Register(*rd.get()), Value::UnknownConst);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::{RVRegister, RVStringParser};
+
+    fn execute(text: &str) -> LocValueMap {
+        let parser_output = RVStringParser::parse_from_text(text);
+        assert!(parser_output.errors.is_empty());
+        let mut map = LocValueMap::new();
+        for node in &parser_output.nodes {
+            symbolically_execute(&mut map, node);
+        }
+        map
+    }
+
+    #[test]
+    fn lui_loads_the_immediate_into_the_upper_bits() {
+        let map = execute("lui a0, 1\nlui a1, 0x12345\n");
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X10)),
+            Value::Const(0x1000)
+        );
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X11)),
+            Value::Const(0x1234_5000)
+        );
+    }
+
+    #[test]
+    fn lui_then_addi_builds_a_full_constant() {
+        let map = execute("lui a0, 0x12345\naddi a0, a0, 0x678\n");
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X10)),
+            Value::Const(0x1234_5678)
+        );
     }
 }
