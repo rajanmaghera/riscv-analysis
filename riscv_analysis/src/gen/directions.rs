@@ -14,7 +14,7 @@ use crate::{
 pub struct NodeDirectionPass;
 impl GenerationPass for NodeDirectionPass {
     fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>> {
-        let mut prev: Option<Rc<CfgNode>> = None;
+        let mut fallthrough_from: Option<Rc<CfgNode>> = None;
         let mut edges_to_insert = Vec::new();
         let mut provisional_edges_to_insert = Vec::new();
         for node in cfg.iter_source() {
@@ -28,8 +28,7 @@ impl GenerationPass for NodeDirectionPass {
                 }
             }
 
-            // Linearly scan for nexts and prevs
-            if let Some(p) = prev {
+            if let Some(p) = fallthrough_from {
                 if p.might_terminate() {
                     provisional_edges_to_insert.push((Rc::clone(&p), Rc::clone(node)));
                 } else {
@@ -37,12 +36,7 @@ impl GenerationPass for NodeDirectionPass {
                 }
             }
 
-            // Set previous node to current node, if it is not a return
-            prev = if node.is_return() || node.is_unconditional_jump() {
-                None
-            } else {
-                Some(Rc::clone(node))
-            }
+            fallthrough_from = node.falls_through().then(|| Rc::clone(node));
         }
         for (from, to) in edges_to_insert {
             cfg.insert_edge(&from, &to);

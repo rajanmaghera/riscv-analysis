@@ -134,7 +134,6 @@ impl Cfg {
         let jump_names = parser_output.nodes.jump_names();
         let load_names = parser_output.nodes.load_names();
 
-        // Check if any call or jump names are not defined
         let all_label_targets: HashSet<_> = call_names
             .iter()
             .chain(jump_names.iter())
@@ -171,18 +170,11 @@ impl Cfg {
                 }
             }
 
-            // If any of the labels are a function call, add a function entry node
-            let is_function_call = node
-                .label_names()
-                .cloned()
-                .collect::<HashSet<_>>()
-                .intersection(&call_names)
-                .next()
-                .is_some();
+            let is_function_entry = node.label_names().any(|label| call_names.contains(label));
 
             let current_labels = node.label_names().cloned().collect::<HashSet<_>>();
 
-            let new_node = Rc::new(CfgNode::new(node, is_function_call, is_program_entry));
+            let new_node = Rc::new(CfgNode::new(node, is_function_entry, is_program_entry));
 
             for label in current_labels {
                 labels.insert(label.to_string(), Rc::clone(&new_node));

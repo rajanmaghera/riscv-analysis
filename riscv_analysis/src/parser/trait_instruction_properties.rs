@@ -68,6 +68,12 @@ pub trait InstructionProperties {
     #[must_use]
     fn is_unconditional_jump(&self) -> bool;
 
+    /// Checks whether execution can continue to the next instruction in the source.
+    #[must_use]
+    fn falls_through(&self) -> bool {
+        !self.is_return() && !self.is_unconditional_jump()
+    }
+
     /// Checks whether this is some jump to a known label with no side effects.
     #[must_use]
     fn is_some_jump_to_label(&self) -> Option<LabelStringToken>;

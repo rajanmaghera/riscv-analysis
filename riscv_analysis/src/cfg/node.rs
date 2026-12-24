@@ -157,14 +157,8 @@ impl CfgNode {
     }
 
     pub fn calls_to_from_cfg(&self, cfg: &Cfg) -> Option<(Rc<Function>, LabelStringToken)> {
-        if let Some(name) = self.calls_to() {
-            cfg.get_function(&name).cloned().map(|x| (x, name))
-        } else if let Some(name) = self.is_some_jump_to_label() {
-            // In some cases, functions may be called by jumping to them indirectly
-            cfg.get_function(&name).cloned().map(|x| (x, name))
-        } else {
-            None
-        }
+        let name = self.calls_to().or_else(|| self.is_some_jump_to_label())?;
+        cfg.get_function(&name).cloned().map(|x| (x, name))
     }
 
     pub fn calls_to_some_external_function_from_cfg(
