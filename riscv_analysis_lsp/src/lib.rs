@@ -10,19 +10,9 @@ use serde_wasm_bindgen::to_value;
 use std::collections::{HashMap, HashSet};
 use wasm_bindgen::prelude::*;
 
-#[derive(Default)]
-pub struct WrapperDiag(pub Vec<Diagnostic>);
-
-impl From<WrapperDiag> for JsValue {
-    fn from(w: WrapperDiag) -> Self {
-        to_value(&w.0).unwrap()
-    }
-}
-
 #[wasm_bindgen]
-pub fn riscv_get_uncond_completions() -> JsValue {
-    let items = RVCompletionItem::get_all();
-    serde_wasm_bindgen::to_value(&items).unwrap()
+pub fn riscv_get_uncond_completions() -> Result<JsValue, JsError> {
+    Ok(to_value(&RVCompletionItem::get_all())?)
 }
 
 trait FileReading {
@@ -39,7 +29,7 @@ where
             parse
                 .include_strings
                 .iter()
-                .map(|x| x.get_cloned())
+                .map(riscv_analysis::parser::With::get_cloned)
                 .collect()
         } else {
             HashSet::new()
@@ -48,33 +38,29 @@ where
 }
 
 #[wasm_bindgen]
-pub fn riscv_get_diagnostics(docs: JsValue) -> JsValue {
-    let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs).unwrap();
+pub fn riscv_get_diagnostics(docs: JsValue) -> Result<JsValue, JsError> {
+    let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs)?;
 
     let imported = imported_files(&docs);
     let root_docs = docs
         .iter()
         .filter(|doc| !imported.iter().any(|uri| same_uri(uri, &doc.uri)));
 
-    let errs = root_docs
-        .flat_map(|f| {
-            let mut parser = RVFileParser::new(LSPFileReader::new(docs.clone()));
-            let items = parser
-                .run(&f.uri, &ProgramEntryType::FirstInstruction)
-                .expect("filename not found");
-            items
-                .into_iter()
-                .map(|f| f.to_lsp_diag(&parser))
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<LSPRVSingleDiagnostic>>();
+    let mut errs = Vec::new();
+    for doc in root_docs {
+        let mut parser = RVFileParser::new(LSPFileReader::new(docs.clone()));
+        let items = parser
+            .run(&doc.uri, &ProgramEntryType::FirstInstruction)
+            .map_err(|err| JsError::new(&format!("unable to read {}: {err}", doc.uri)))?;
+        errs.extend(items.iter().map(|item| item.to_lsp_diag(&parser)));
+    }
 
     let errs = diagnostics_by_uri(&docs, errs)
         .into_iter()
         .map(|(uri, diagnostics)| LSPRVDiagnostic { uri, diagnostics })
         .collect::<Vec<_>>();
 
-    serde_wasm_bindgen::to_value(&errs).unwrap()
+    Ok(to_value(&errs)?)
 }
 
 fn imported_files(docs: &[RVDocument]) -> HashSet<String> {

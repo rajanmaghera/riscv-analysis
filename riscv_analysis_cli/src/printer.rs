@@ -50,7 +50,10 @@ impl PrettyPrint {
         if !self.file_lines_cache.contains_key(file) {
             let path = parser.reader.get_filename(*file)?;
             let contents = fs::read_to_string(path).ok()?;
-            let lines: Vec<String> = contents.split('\n').map(|s| s.to_string()).collect();
+            let lines: Vec<String> = contents
+                .split('\n')
+                .map(std::string::ToString::to_string)
+                .collect();
             self.file_lines_cache.insert(*file, lines);
         }
 
@@ -131,7 +134,7 @@ impl PrettyPrint {
         let start_col = item.range.start().one_idx_column();
         let end_col = item.range.end().one_idx_column();
 
-        format!("{level}: {title} in {path} at {start} {start_col}:{end_col}\n",)
+        format!("{level}: {title} in {path} at {start} {start_col}:{end_col}\n")
     }
 
     /// Format a diagnostic item.
@@ -181,15 +184,15 @@ impl ErrorDisplay for PrettyPrint {
             }
             if self.options.compact {
                 let out = self.format_item_compact(parser, err);
-                print!("{}", out);
+                print!("{out}");
             } else {
                 let out = self.format_item(parser, err);
-                print!("{}", out);
+                print!("{out}");
             }
         }
         if errors_in_other_files > 0 {
             let end_str = if errors_in_other_files > 1 { "s" } else { "" };
-            println!("{} diagnostic{} found in other files. To see all errors, run with the `--all-files` option.", errors_in_other_files, end_str);
+            println!("{errors_in_other_files} diagnostic{end_str} found in other files. To see all errors, run with the `--all-files` option.");
         }
     }
 }
@@ -218,7 +221,6 @@ impl JSONPrint {
 
     /// Convert a single diagnostic item to JSON
     fn wrap_item<T: FileReader>(
-        &self,
         parser: &RVFileParser<T>,
         item: &DiagnosticItem,
     ) -> DiagnosticTestCase {
@@ -252,11 +254,11 @@ impl ErrorDisplay for JSONPrint {
         let diagnostics: Vec<_> = self
             .diagnostics
             .iter()
-            .map(|d| self.wrap_item(parser, d))
+            .map(|d| Self::wrap_item(parser, d))
             .collect();
 
         let out = TestCase { diagnostics };
         let text = serde_json::to_string_pretty(&out).unwrap();
-        println!("{}", text);
+        println!("{text}");
     }
 }
