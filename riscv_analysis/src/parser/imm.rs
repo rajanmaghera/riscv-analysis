@@ -46,7 +46,7 @@ impl TryFrom<RVToken> for Imm {
         match value.token_type() {
             TokenType::PercentHigh | TokenType::PercentLow => Ok(Imm::new_unknown()),
             TokenType::Symbol(s) => Imm::from_str(s),
-            TokenType::Char(c) => Ok(Imm(ImmType::Constant(*c as i32))),
+            TokenType::Char(c) => Ok(Imm(ImmType::Constant(u32::from(*c).cast_signed()))),
             _ => Err(()),
         }
     }
@@ -101,8 +101,7 @@ impl FromStr for CsrImm {
             "cycleh" => 0xC80,
             "timeh" => 0xC81,
             "instreth" => 0xC82,
-            #[allow(clippy::cast_sign_loss)]
-            _ => Imm::from_str(s)?.value().ok_or(())? as u32,
+            _ => Imm::from_str(s)?.value().ok_or(())?.cast_unsigned(),
         };
         Ok(CsrImm(num))
     }
@@ -118,10 +117,17 @@ impl FromStr for Imm {
         let s = s.to_lowercase();
         let s = s.as_str();
         let s = s.trim();
-        let (s, mul) = if let Some(stripped) = s.strip_prefix('-') {
-            (stripped, -1)
-        } else {
-            (s, 1)
+        let (s, negative) = match s.strip_prefix('-') {
+            Some(stripped) => (stripped, true),
+            None => (s, false),
+        };
+        let signed = |i: u32| {
+            let i = i.cast_signed();
+            if negative {
+                i.wrapping_neg()
+            } else {
+                i
+            }
         };
 
         if s == "zero" {
@@ -131,8 +137,7 @@ impl FromStr for Imm {
                 return Err(());
             }
             match u32::from_str_radix(stripped, 16) {
-                #[allow(clippy::cast_possible_wrap)]
-                Ok(i) => Ok(Imm::new(mul * i as i32)),
+                Ok(i) => Ok(Imm::new(signed(i))),
                 Err(_) => Err(()),
             }
         } else if let Some(stripped) = s.strip_prefix("0b") {
@@ -140,8 +145,7 @@ impl FromStr for Imm {
                 return Err(());
             }
             match u32::from_str_radix(stripped, 2) {
-                #[allow(clippy::cast_possible_wrap)]
-                Ok(i) => Ok(Imm::new(mul * i as i32)),
+                Ok(i) => Ok(Imm::new(signed(i))),
                 Err(_) => Err(()),
             }
         } else {
@@ -149,7 +153,7 @@ impl FromStr for Imm {
                 return Err(());
             }
             let mut st = String::new();
-            if mul == -1 {
+            if negative {
                 st.push('-');
             }
             st.push_str(s);
@@ -165,16 +169,14 @@ impl From<Imm> for CsrImm {
     fn from(value: Imm) -> Self {
         match value.0 {
             ImmType::Unknown => panic!(),
-            #[allow(clippy::cast_sign_loss)]
-            ImmType::Constant(x) => CsrImm(x as u32),
+            ImmType::Constant(x) => CsrImm(x.cast_unsigned()),
         }
     }
 }
 
 impl From<CsrImm> for Imm {
     fn from(value: CsrImm) -> Self {
-        #[allow(clippy::cast_possible_wrap)]
-        Imm::new(value.0 as i32)
+        Imm::new(value.0.cast_signed())
     }
 }
 
@@ -209,6 +211,13 @@ mod test {
     #[test]
     fn neg_hex() {
         assert_eq!(Imm::from_str("0xFFFFFFFF"), Ok(Imm::new(-1)));
+    }
+
+    #[test]
+    fn negated_hex_wraps() {
+        assert_eq!(Imm::from_str("-0x80000000"), Ok(Imm::new(i32::MIN)));
+        assert_eq!(Imm::from_str("-0xFFFFFFFF"), Ok(Imm::new(1)));
+        assert_eq!(Imm::from_str("-0b1"), Ok(Imm::new(-1)));
     }
 
     #[test]

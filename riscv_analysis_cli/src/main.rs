@@ -751,7 +751,8 @@ fn verify(
             (b, a) if b == a => "unchanged".to_string(),
             (b, a) => format!("{}->{}", certainty_name(b), certainty_name(a)),
         };
-        *totals.entry(kind.clone()).or_default() += 1;
+        let total = totals.entry(kind.clone()).or_default();
+        *total = total.saturating_add(1);
         transitions.push(serde_json::json!({
             "family": key.family,
             "function": key.function,
@@ -853,7 +854,7 @@ fn write_functions(
         text.push_str(
             &serde_json::json!({
                 "file": file,
-                "line": rv.range().start().zero_idx_line() + 1,
+                "line": rv.range().start().one_idx_line(),
                 "functions": names,
             })
             .to_string(),

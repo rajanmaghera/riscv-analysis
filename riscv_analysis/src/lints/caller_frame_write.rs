@@ -65,10 +65,10 @@ impl LintPass for CallerFrameWritePass {
                 }
                 _ => continue,
             };
-            let offset = x + imm;
+            let offset = x.wrapping_add(imm);
             // The bytes written are offset..offset + width, relative to the
             // function's entry sp. Any byte at or above 0 is the caller's.
-            if offset + width > 0 {
+            if offset.saturating_add(width) > 0 {
                 errors.push(
                     DiagnosticBuilder::new(
                         "caller-frame-write",

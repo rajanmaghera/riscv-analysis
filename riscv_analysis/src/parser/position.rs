@@ -39,7 +39,7 @@ impl Position {
     /// Get the line number in one-based index.
     #[must_use]
     pub fn one_idx_line(&self) -> usize {
-        self.line + 1
+        self.line.saturating_add(1)
     }
 
     /// Get the column number in zero-based index.
@@ -51,7 +51,7 @@ impl Position {
     /// Get the column number in one-based index.
     #[must_use]
     pub fn one_idx_column(&self) -> usize {
-        self.column + 1
+        self.column.saturating_add(1)
     }
 
     /// Get the raw index of the position.
@@ -62,8 +62,8 @@ impl Position {
 
     /// Increment the column and `raw_index` number by one.
     pub fn increment_column(&mut self) {
-        self.column += 1;
-        self.raw_index += 1;
+        self.column = self.column.saturating_add(1);
+        self.raw_index = self.raw_index.saturating_add(1);
     }
 
     /// Decrement the column and `raw_index` until at the beginning of
@@ -71,7 +71,7 @@ impl Position {
     ///
     /// In other terms, decrement until column = 0.
     pub fn decrement_to_beginning_of_line(&mut self) {
-        self.raw_index -= self.column;
+        self.raw_index = self.raw_index.saturating_sub(self.column);
         self.column = 0;
     }
 }

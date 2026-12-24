@@ -22,7 +22,7 @@ pub struct RegisterSet {
 #[derive(Debug, Clone)]
 pub struct RegisterSetIter<'a> {
     registers: &'a RegisterSet,
-    current: u8,
+    remaining: std::ops::Range<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,14 +87,11 @@ impl Iterator for RegisterSetIter<'_> {
     type Item = RVRegister;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.current < 32 {
-            let register = RVRegister::from_num(self.current).unwrap();
-            self.current += 1;
-            if self.registers.contains(&register) {
-                return Some(register);
-            }
-        }
-        None
+        let registers = self.registers;
+        self.remaining
+            .by_ref()
+            .map(|num| RVRegister::from_num(num).unwrap())
+            .find(|register| registers.contains(register))
     }
 }
 
@@ -105,7 +102,7 @@ impl<'a> IntoIterator for &'a RegisterSet {
     fn into_iter(self) -> Self::IntoIter {
         RegisterSetIter {
             registers: self,
-            current: 0,
+            remaining: 0..32,
         }
     }
 }

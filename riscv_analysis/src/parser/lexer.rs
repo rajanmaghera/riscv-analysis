@@ -73,7 +73,7 @@ impl RVLexer {
 
     /// Get the N'th next character, without updating the current character.
     fn peek_char(&self, n: usize) -> Option<char> {
-        self.source.get(self.pos + n).copied()
+        self.source.get(self.pos.checked_add(n)?).copied()
     }
 
     pub fn peek(&mut self) -> Option<Result<RVToken, LexError>> {
@@ -130,12 +130,12 @@ impl RVLexer {
     fn consume_char(&mut self) {
         if let Some(ch) = self.current() {
             if ch == '\n' {
-                self.row += 1;
+                self.row = self.row.saturating_add(1);
                 self.col = 0;
             } else {
-                self.col += 1;
+                self.col = self.col.saturating_add(1);
             }
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
         }
     }
 
@@ -218,9 +218,9 @@ impl RVLexer {
             self.peek_char(5)?,
         ];
 
-        let code_point = chars
-            .iter()
-            .try_fold(0, |acc, c| Some(acc * 16 + c.to_digit(16)?))?;
+        let code_point = chars.iter().try_fold(0_u32, |acc, c| {
+            acc.checked_mul(16)?.checked_add(c.to_digit(16)?)
+        })?;
 
         let c = char::from_u32(code_point)?;
         self.skip_char(4);

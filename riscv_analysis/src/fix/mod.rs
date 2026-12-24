@@ -80,7 +80,7 @@ pub fn get_function_label_ranges(cfg: &Cfg) -> Vec<Range> {
 /// The stack frame size for saving `count` registers: one word each,
 /// rounded up so that sp stays 16-byte aligned.
 fn frame_size(count: usize) -> usize {
-    (count * 4).div_ceil(16) * 16
+    count.div_ceil(4).saturating_mul(16)
 }
 
 /// Where to insert code that must run just before `node`, and whether the
@@ -152,7 +152,7 @@ impl std::fmt::Display for FixRefusal {
 }
 
 fn line_of(node: &CfgNode) -> usize {
-    node.node().range().start().zero_idx_line() + 1
+    node.node().range().start().one_idx_line()
 }
 
 /// Check that adding a frame at the entry and popping it at every return
@@ -186,9 +186,9 @@ fn check_fixable(func: &Function) -> Result<(), FixRefusal> {
 /// Pick a label for the body of a function that is not used in the program.
 fn unused_label(cfg: &Cfg, base: &str) -> String {
     let mut name = format!("{base}_body");
-    let mut n = 1;
+    let mut n = 1_usize;
     while cfg.label_node_map.contains_key(&name) {
-        n += 1;
+        n = n.saturating_add(1);
         name = format!("{base}_body{n}");
     }
     name
@@ -216,24 +216,24 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
         "# save to stack\naddi sp, sp, -{}\n{}",
         frame_size,
         regs.iter()
-            .enumerate()
-            .fold(String::new(), |mut out, (i, reg)| {
-                writeln!(out, "sw {}, {}(sp)", reg, i * 4).unwrap();
+            .zip((0..).step_by(4))
+            .fold(String::new(), |mut out, (reg, slot)| {
+                writeln!(out, "sw {reg}, {slot}(sp)").unwrap();
                 out
             })
     );
     let exit_text = format!(
         "# restore from stack\n{}addi sp, sp, {}\n",
         regs.iter()
-            .enumerate()
-            .fold(String::new(), |mut out, (i, reg)| {
-                writeln!(out, "lw {}, {}(sp)", reg, i * 4).unwrap();
+            .zip((0..).step_by(4))
+            .fold(String::new(), |mut out, (reg, slot)| {
+                writeln!(out, "lw {reg}, {slot}(sp)").unwrap();
                 out
             }),
         frame_size
     );
 
-    let offset = count + 4;
+    let offset = count.saturating_add(4);
 
     let mut manipulations = Vec::new();
 

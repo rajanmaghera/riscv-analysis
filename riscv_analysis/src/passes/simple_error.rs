@@ -181,7 +181,7 @@ impl DiagnosticBuilder {
             .push(Box::new(RelatedDisplayedDiagnostic {
                 description: description.into(),
                 token,
-            }) as Box<dyn IsRelatedDiagnosticInformation>);
+            }));
         self
     }
 

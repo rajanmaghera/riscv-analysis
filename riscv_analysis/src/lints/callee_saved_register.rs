@@ -91,7 +91,7 @@ enum NotRestored {
 /// accesses, if the value analysis knows it.
 fn stack_slot(node: &CfgNode, base: RVRegister, imm: Option<i32>) -> Option<i32> {
     match (node.real_val_in().get(&Location::Register(base)), imm) {
-        (Value::InitialStackPointer(x), Some(imm)) => Some(x + imm),
+        (Value::InitialStackPointer(x), Some(imm)) => Some(x.wrapping_add(imm)),
         _ => None,
     }
 }
@@ -138,7 +138,9 @@ fn transfer(node: &CfgNode, original: Value, copies: &Copies) -> Copies {
                     // copy is kept by the 4-byte word it starts at, which need
                     // not be aligned.
                     out.retain(|loc, _| match loc {
-                        Location::StackPointerOffset32(k) => !(*k < slot + width && slot < k + 4),
+                        Location::StackPointerOffset32(k) => {
+                            !(*k < slot.saturating_add(width) && slot < k.saturating_add(4))
+                        }
                         Location::Register(_) => true,
                     });
                     if let (StoreType::Sw, Some(copy)) = (store.inst.get(), value) {
@@ -227,11 +229,8 @@ fn copy_states(cfg: &Cfg, func: &Function, reg: RVRegister) -> CopyStates {
     let mut out: HashMap<Uuid, Copies> = HashMap::new();
     let mut ins: HashMap<Uuid, Copies> = HashMap::new();
 
-    let mut changed = true;
-    let mut rounds = 0;
-    while changed && rounds < 1000 {
-        changed = false;
-        rounds += 1;
+    for _round in 0..1000 {
+        let mut changed = false;
         for node in &nodes {
             let mut state_in: Option<Copies> = if node.id() == entry {
                 Some(Copies::from([(Location::Register(reg), Held::KNOWN)]))
@@ -258,6 +257,9 @@ fn copy_states(cfg: &Cfg, func: &Function, reg: RVRegister) -> CopyStates {
                 out.insert(node.id(), state_out);
                 changed = true;
             }
+        }
+        if !changed {
+            break;
         }
     }
     CopyStates { ins, outs: out }

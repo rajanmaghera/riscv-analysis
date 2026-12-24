@@ -56,7 +56,10 @@ fn stack_bytes(node: &CfgNode, access: Option<MemoryAccess>) -> Option<Range<i32
         return None;
     };
     match node.real_val_in().get(&Location::Register(base)) {
-        Value::InitialStackPointer(x) => Some(x + imm..x + imm + width),
+        Value::InitialStackPointer(x) => {
+            let start = x.wrapping_add(imm);
+            Some(start..start.saturating_add(width))
+        }
         _ => None,
     }
 }

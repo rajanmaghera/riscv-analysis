@@ -110,7 +110,7 @@ impl MemoryRangeMap {
     }
 
     pub fn insert(&mut self, offset: i32, value: Value) {
-        self.insert_range(offset..offset + 4, value);
+        self.insert_range(offset..offset.saturating_add(4), value);
     }
 
     fn merge_neighbors(&mut self) {
@@ -144,7 +144,7 @@ impl MemoryRangeMap {
                 "{}R+[{:#010X}] +{:#0X} => {}",
                 if idx == 0 { "" } else { " ; " },
                 start,
-                end - start,
+                end.abs_diff(start),
                 val
             )?;
         }

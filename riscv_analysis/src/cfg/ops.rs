@@ -60,56 +60,58 @@ impl RVInst {
 }
 
 impl MathOp {
-    #[allow(clippy::cast_sign_loss)]
     #[must_use]
     pub fn operate(&self, x: i32, y: i32) -> i32 {
+        let shift = y.cast_unsigned();
         match self {
             MathOp::Add => x.wrapping_add(y),
             MathOp::And => x & y,
             MathOp::Or => x | y,
-            MathOp::Sll => x << y,
+            MathOp::Sll => x.wrapping_shl(shift),
             MathOp::Slt => i32::from(x < y),
-            MathOp::Sltu => i32::from((x as u32) < (y as u32)),
-            MathOp::Sra => x >> y,
-            #[allow(clippy::cast_possible_wrap)]
-            MathOp::Srl => (x as u32 >> y) as i32,
-            MathOp::Sub => x - y,
+            MathOp::Sltu => i32::from(x.cast_unsigned() < y.cast_unsigned()),
+            MathOp::Sra => x.wrapping_shr(shift),
+            MathOp::Srl => x.cast_unsigned().wrapping_shr(shift).cast_signed(),
+            MathOp::Sub => x.wrapping_sub(y),
             MathOp::Xor => x ^ y,
             MathOp::Mul => x.wrapping_mul(y),
-            MathOp::Mulh | MathOp::Mulhsu => {
-                let (x, y) = (i64::from(x), i64::from(y));
-                ((x * y) >> 32) as i32
-            }
-            MathOp::Mulhu => {
-                let (x, y) = (x as u64, y as u64);
-                ((x * y) >> 32) as i32
-            }
+            MathOp::Mulh => high_word(i64::from(x).wrapping_mul(i64::from(y))),
+            MathOp::Mulhsu => high_word(i64::from(x).wrapping_mul(i64::from(y.cast_unsigned()))),
+            MathOp::Mulhu => high_word(
+                u64::from(x.cast_unsigned())
+                    .wrapping_mul(u64::from(y.cast_unsigned()))
+                    .cast_signed(),
+            ),
             // NOTE: The RISC-V spec doesn't trap for integer division by zero,
             // instead, RISC-V returns the following results for x / 0 (or x % 0):
             // - div   -1
             // - divu: 2^32 - 1
             // - rem:  x
             // - remu: x
-            MathOp::Div => match y {
+            MathOp::Div => x.checked_div(y).unwrap_or(match y {
                 0 => -1,
-                _ => x / y,
-            },
-            MathOp::Divu => match y {
-                0 => -1,
-                #[allow(clippy::cast_possible_wrap)]
-                _ => (x as u32 / y as u32) as i32,
-            },
-            MathOp::Rem => match y {
+                _ => i32::MIN,
+            }),
+            MathOp::Divu => x
+                .cast_unsigned()
+                .checked_div(y.cast_unsigned())
+                .map_or(-1, u32::cast_signed),
+            MathOp::Rem => x.checked_rem(y).unwrap_or(match y {
                 0 => x,
-                _ => x % y,
-            },
-            MathOp::Remu => match y {
-                0 => x,
-                #[allow(clippy::cast_possible_wrap)]
-                _ => (x as u32 % y as u32) as i32,
-            },
+                _ => 0,
+            }),
+            MathOp::Remu => x
+                .cast_unsigned()
+                .checked_rem(y.cast_unsigned())
+                .map_or(x, u32::cast_signed),
         }
     }
+}
+
+/// The upper 32 bits of a 64-bit product.
+fn high_word(product: i64) -> i32 {
+    let [b0, b1, b2, b3, ..] = product.to_be_bytes();
+    i32::from_be_bytes([b0, b1, b2, b3])
 }
 
 #[cfg(test)]
@@ -122,6 +124,29 @@ mod test {
         assert_eq!(MathOp::And.operate(0xABCD_EF01, 0x1234_5678), 0x0204_4600);
         assert_eq!(MathOp::Or.operate(0xABCD_EF01, 0x1234_5678), 0xBBFD_FF79);
         assert_eq!(MathOp::Xor.operate(0xABCD_EF01, 0x1234_5678), 0xb9f9_b979);
+    }
+
+    #[test]
+    fn overflow_wraps() {
+        assert_eq!(MathOp::Sub.operate(i32::MIN, 1), i32::MAX);
+        assert_eq!(MathOp::Div.operate(i32::MIN, -1), i32::MIN);
+        assert_eq!(MathOp::Rem.operate(i32::MIN, -1), 0);
+    }
+
+    #[test]
+    fn shifts_use_the_low_five_bits() {
+        assert_eq!(MathOp::Sll.operate(1, 33), 2);
+        assert_eq!(MathOp::Sra.operate(-8, 33), -4);
+        assert_eq!(MathOp::Srl.operate(-8, 33), 0x7FFF_FFFC);
+    }
+
+    #[test]
+    fn high_multiplies() {
+        assert_eq!(MathOp::Mulh.operate(-1, -1), 0);
+        assert_eq!(MathOp::Mulh.operate(i32::MIN, i32::MIN), 0x4000_0000);
+        assert_eq!(MathOp::Mulhu.operate(-1, -1), -2);
+        assert_eq!(MathOp::Mulhsu.operate(-1, -1), -1);
+        assert_eq!(MathOp::Mulhsu.operate(2, -1), 1);
     }
 
     #[test]

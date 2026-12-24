@@ -125,7 +125,7 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
                     }
                 }
                 (Value::InitialStackPointer(x), Some(imm)) => {
-                    let offset = x + imm;
+                    let offset = x.wrapping_add(imm);
                     if offset % 4 == 0 {
                         map.insert(&Location::StackPointerOffset32(offset), value);
                     } else {
@@ -140,7 +140,7 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
                         };
                         map.insert_memory_range_into_stack(
                             MemoryRangeMap::align_down(offset)
-                                ..MemoryRangeMap::align_up(offset + width),
+                                ..MemoryRangeMap::align_up(offset.saturating_add(width)),
                             Value::UnknownConst,
                         );
                     }
@@ -156,7 +156,7 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             let value = match (address, load.imm.value()) {
                 (Value::Unknown, _) | (_, None) => Value::Unknown,
                 (Value::InitialStackPointer(x), Some(imm)) => {
-                    map.get(&Location::StackPointerOffset32(x + imm))
+                    map.get(&Location::StackPointerOffset32(x.wrapping_add(imm)))
                 }
                 (Value::Initial(_) | Value::Const(_) | Value::UnknownConst, _) => {
                     Value::UnknownConst
@@ -194,10 +194,10 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
                         }
                     }
                     (Value::InitialStackPointer(x), Some(imm)) => {
-                        let offset = x + imm;
+                        let offset = x.wrapping_add(imm);
                         map.insert_memory_range_into_stack(
                             MemoryRangeMap::align_down(offset)
-                                ..MemoryRangeMap::align_up(offset + float.width),
+                                ..MemoryRangeMap::align_up(offset.saturating_add(float.width)),
                             Value::UnknownConst,
                         );
                     }

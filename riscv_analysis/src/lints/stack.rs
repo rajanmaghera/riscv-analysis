@@ -30,6 +30,12 @@ impl StackPass {
         assert!(alignment > 0, "stack alignment must be positive");
         Self { alignment }
     }
+
+    fn is_aligned(&self, offset: i32) -> bool {
+        offset
+            .unsigned_abs()
+            .is_multiple_of(self.alignment.unsigned_abs())
+    }
 }
 
 impl Default for StackPass {
@@ -53,7 +59,7 @@ impl LintPass for StackPass {
                     .get(&Location::Register(RVRegister::stack_pointer()))
                 {
                     Value::InitialStackPointer(offset)
-                        if offset % self.alignment == 0 && offset <= 0 => {}
+                        if self.is_aligned(offset) && offset <= 0 => {}
                     Value::InitialStackPointer(offset) if offset > 0 => {
                         errors.push(
                             DiagnosticBuilder::new(
@@ -64,20 +70,19 @@ impl LintPass for StackPass {
                             .is_error_on(node.as_ref()),
                         );
                     }
-                    Value::InitialStackPointer(offset) if offset % self.alignment != 0 => errors
-                        .push(
-                            DiagnosticBuilder::new(
-                                "stack-pointer-misalignment",
-                                "Stack pointer is misaligned",
-                            )
-                            .description(format!(
-                                "sp must move in multiples of {} bytes before a call, \
+                    Value::InitialStackPointer(offset) if !self.is_aligned(offset) => errors.push(
+                        DiagnosticBuilder::new(
+                            "stack-pointer-misalignment",
+                            "Stack pointer is misaligned",
+                        )
+                        .description(format!(
+                            "sp must move in multiples of {} bytes before a call, \
                              but it has moved by {offset} bytes",
-                                self.alignment
-                            ))
-                            .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
-                            .is_error_on(node.as_ref()),
-                        ),
+                            self.alignment
+                        ))
+                        .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
+                        .is_error_on(node.as_ref()),
+                    ),
                     Value::Unknown => errors.push(
                         DiagnosticBuilder::new(
                             "stack-pointer-maybe-invalid",

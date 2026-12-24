@@ -81,9 +81,8 @@ impl PrettyPrint {
     }
 
     /// Format the source region portion of the message.
-    fn format_region(text: &str, line: usize, start: usize, end: usize) -> String {
-        let line_number = line + 1;
-        let gutter = " ".repeat(line_number.to_string().len() + 1);
+    fn format_region(text: &str, line_number: usize, start: usize, end: usize) -> String {
+        let gutter = " ".repeat(line_number.to_string().len());
         let indent = text.chars().position(|c| !c.is_whitespace()).unwrap_or(0);
 
         // HACK: Use the text line so we have the same tab spacing
@@ -97,7 +96,7 @@ impl PrettyPrint {
         caret_line.replace_range(start.saturating_sub(indent).., &carets);
 
         let aligned = text.trim();
-        format!("{gutter} |\n {line_number} | {aligned}\n{gutter} | {caret_line}\n")
+        format!(" {gutter} |\n {line_number} | {aligned}\n {gutter} | {caret_line}\n")
     }
 
     /// Format the source line `range` starts on, with carets under `range`.
@@ -108,11 +107,10 @@ impl PrettyPrint {
         range: &Range,
     ) -> Option<String> {
         let text = self.get_file(parser, &file)?;
-        let line = range.start().zero_idx_line();
-        let region = Self::get_line(text, line)?;
+        let region = Self::get_line(text, range.start().zero_idx_line())?;
         Some(Self::format_region(
             region,
-            line,
+            range.start().one_idx_line(),
             range.start().zero_idx_column(),
             range.end().zero_idx_column(),
         ))
@@ -174,14 +172,13 @@ impl PrettyPrint {
 
 impl ErrorDisplay for PrettyPrint {
     fn display_errors<T: FileReader>(&mut self, parser: &RVFileParser<T>) {
-        let mut errors_in_other_files = 0;
-        for err in &self.diagnostics.clone() {
-            if let Some(base_file) = parser.reader.get_base_file() {
-                if err.file != base_file && !self.options.all_files {
-                    errors_in_other_files += 1;
-                    continue;
-                }
-            }
+        let base_file = parser.reader.get_base_file();
+        let (shown, in_other_files): (Vec<_>, Vec<_>) =
+            self.diagnostics.clone().into_iter().partition(|err| {
+                self.options.all_files || base_file.is_none_or(|base| err.file == base)
+            });
+        let errors_in_other_files = in_other_files.len();
+        for err in &shown {
             if self.options.compact {
                 let out = self.format_item_compact(parser, err);
                 print!("{out}");

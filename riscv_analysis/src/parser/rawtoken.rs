@@ -31,12 +31,14 @@ impl RawToken {
         debug_assert!(pos.end().zero_idx_column() > pos.start().zero_idx_column());
         debug_assert!(pos.end().raw_index() > pos.start().raw_index());
         debug_assert_eq!(
-            pos.end().zero_idx_column() - pos.start().zero_idx_column(),
-            pos.end().raw_index() - pos.start().raw_index()
+            pos.end()
+                .zero_idx_column()
+                .checked_sub(pos.start().zero_idx_column()),
+            pos.end().raw_index().checked_sub(pos.start().raw_index())
         );
         debug_assert_eq!(
-            pos.end().raw_index() - pos.start().raw_index(),
-            text.chars().count()
+            pos.end().raw_index().checked_sub(pos.start().raw_index()),
+            Some(text.chars().count())
         );
 
         RawToken { text, pos, file }
