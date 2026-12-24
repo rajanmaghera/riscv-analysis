@@ -18,11 +18,9 @@ impl GenerationPass for NodeDirectionPass {
         let mut edges_to_insert = Vec::new();
         let mut provisional_edges_to_insert = Vec::new();
         for node in cfg.iter_source() {
-            // If node is not in text section, skip
             if node.segment() != Segment::Text {
                 continue;
             }
-            // If node jumps to another node, add it to the nexts of the current node and the prevs of the node it jumps to.
             if let Some(label) = node.jumps_to() {
                 if let Some(jump_to_node) = cfg.iter_source().find(|n| n.labels().contains(&label))
                 {
@@ -32,7 +30,6 @@ impl GenerationPass for NodeDirectionPass {
 
             // Linearly scan for nexts and prevs
             if let Some(p) = prev {
-                // If previous node is a potentially halting instruction, insert a provisional edge
                 if p.might_terminate() {
                     provisional_edges_to_insert.push((Rc::clone(&p), Rc::clone(node)));
                 } else {

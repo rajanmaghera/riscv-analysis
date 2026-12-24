@@ -93,12 +93,10 @@ impl MemoryRangeMap {
             if offset.start < prev_end {
                 self.ranges.remove(&prev_start);
 
-                // Preserve left portion if it exists
                 if prev_start < offset.start {
                     self.ranges.insert(prev_start, (offset.start, prev_val));
                 }
 
-                // Preserve right portion if it exists
                 if offset.end < prev_end {
                     self.ranges.insert(offset.end, (prev_end, prev_val));
                 }
@@ -116,11 +114,9 @@ impl MemoryRangeMap {
             self.ranges.remove(&key);
         }
 
-        // Insert the new range
         self.ranges
             .insert(start_key, (offset.end, val.canonicalize()));
 
-        // Merge adjacent ranges with the same value
         self.merge_neighbors();
         // TODO: I think this is broken
     }
@@ -140,18 +136,15 @@ impl MemoryRangeMap {
         let mut merged = BTreeMap::new();
         let mut iter = self.ranges.iter();
 
-        // Get the first element in the range
         let Some(mut current) = iter.next().map(|(k, v)| (*k, *v)) else {
             return;
         };
 
-        // Loop through the rest of the array
         for next in iter {
             // If this range can be merged, set the current's end to the next's end
             if current.1 .0 == *next.0 && current.1 .1 == next.1 .1 {
                 current.1 .0 = next.1 .0;
             } else {
-                // Otherwise, add the current to the list
                 merged.insert(current.0, current.1);
                 current = (*next.0, *next.1);
             }
@@ -289,10 +282,10 @@ mod tests {
             "R+[0x00000000] +0x4 => T ; R+[0x00000004] +0x4 => 42 ; R+[0x00000008] +0x4 => T"
         );
 
-        mem.insert(0x04, Value::Unknown); // Back to Unknown
+        mem.insert(0x04, Value::Unknown);
         assert_eq!(dump(&mem), "R+[0x00000000] +0xC => T");
 
-        mem.insert(0x04, Value::Undefined); // To undefined
+        mem.insert(0x04, Value::Undefined);
         assert_eq!(
             dump(&mem),
             "R+[0x00000000] +0x4 => T ; R+[0x00000008] +0x4 => T"
@@ -469,7 +462,6 @@ mod tests {
         let b = make_map(vec![(0, Value::Undefined), (4, Value::Undefined)]);
         a.join(&b);
 
-        // After join, both ranges are still Const(42), so should be merged
         assert_eq!(a.get(0), Value::Const(42));
         assert_eq!(a.get(4), Value::Const(42));
         assert_eq!(dump(&a), "R+[0x00000000] +0x8 => 42");

@@ -120,9 +120,7 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
             &Location::Register(*jump_link_r.rd.get()),
             Value::UnknownConst,
         ),
-        RVInstructionNode::Basic(_) | RVInstructionNode::Branch(_) => {
-            // Do nothing
-        }
+        RVInstructionNode::Basic(_) | RVInstructionNode::Branch(_) => {}
         RVInstructionNode::Store(store) => {
             let address = map.get(&Location::Register(*store.rs1.get()));
             let value = map.get(&Location::Register(*store.rs2.get()));

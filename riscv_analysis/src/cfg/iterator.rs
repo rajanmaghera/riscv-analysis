@@ -71,7 +71,6 @@ impl<'a> Iterator for CfgBreadthFirstIterator<'a> {
                 continue;
             }
 
-            // Mark this node as visited
             self.visited.insert(node);
 
             // Add all successor nodes to the queue

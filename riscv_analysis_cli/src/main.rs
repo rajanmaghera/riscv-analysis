@@ -61,7 +61,6 @@ impl FromStr for FunctionDef {
     type Err = &'static str;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let error_msg = "function name not in format \"func_name:a0,a1:a0\"";
-        // Example strings; _main:a0,a1:a0;
         let (name, args_rets) = s.split_once(":").ok_or(error_msg)?;
         let (args, rets) = args_rets.split_once(":").ok_or(error_msg)?;
 
@@ -240,7 +239,6 @@ impl FileReader for IOFileReader {
             // get parent from uuid
             let parent = self.files.get(&id).map(|(path, _)| path);
             if let Some(parent) = parent {
-                // join parent path to path
                 let parent = PathBuf::from_str(parent)
                     .ok()
                     .ok_or(FileReaderError::InvalidPath)?;
@@ -263,7 +261,6 @@ impl FileReader for IOFileReader {
                 .to_owned()
         };
 
-        // open file and read it
         let file = match std::fs::read_to_string(path.clone()) {
             Ok(file) => file,
             Err(err) => return Err(FileReaderError::IOErr(err.to_string())),
@@ -740,7 +737,6 @@ fn main() {
                 }
             }
             if let Some(full_cfg) = &cfg {
-                // if debug, print out the cfg
                 if lint.yaml {
                     let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
                     println!("{}", serde_yaml::to_string(&wrapped).unwrap());
@@ -762,13 +758,10 @@ fn main() {
             if !lint.no_output {
                 diags.sort();
 
-                // Output as JSON
                 if lint.json {
                     let mut printer = JSONPrint::new(diags);
                     printer.display_errors(&parser);
-                }
-                // Pretty print output
-                else {
+                } else {
                     let mut printer = PrettyPrint::new(
                         diags,
                         PrettyPrintOptions::new()
@@ -839,7 +832,6 @@ mod tests {
                         .unwrap();
                 let res = CfgWrapper::from(&res);
 
-                // deserialize the yaml file
                 let compare = std::fs::read_to_string(compare).unwrap();
                 let compare: CfgWrapper = serde_yaml::from_str(&compare).unwrap();
 

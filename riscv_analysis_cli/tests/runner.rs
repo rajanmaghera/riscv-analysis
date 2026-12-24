@@ -21,7 +21,6 @@ fn diagnostic_eq(actual: &DiagnosticTestCase, expected: &DiagnosticTestCase) -> 
     let actual_path = file_to_path(actual.file.clone());
     let expected_path = file_to_path(expected.file.clone());
 
-    // All other fields must be equal
     actual.title == expected.title
         && actual_path == expected_path
         && actual.description == expected.description
@@ -36,14 +35,12 @@ fn diagnostic_eq(actual: &DiagnosticTestCase, expected: &DiagnosticTestCase) -> 
 }
 
 fn output_eq(actual: TestCase, expected: TestCase) -> bool {
-    // There must be the same number of errors
     if actual.diagnostics.len() != expected.diagnostics.len() {
         println!("actual: {:#?}", actual.diagnostics);
         println!("expected: {:#?}", expected.diagnostics);
         return false;
     }
 
-    // All diagnostics must be equal
     for (a, e) in zip(actual.diagnostics, expected.diagnostics) {
         if !diagnostic_eq(&a, &e) {
             println!("actual: {:#?}", a);
@@ -64,7 +61,6 @@ fn run_test_with_args(asm: PathBuf, results: PathBuf, args: &[&str]) {
     let dir = PathBuf::from("tests/");
     let _ = env::set_current_dir(dir);
 
-    // Run RVA on the input assembly
     let mut bin = rva_bin();
     let cmd = bin.arg("lint").arg("--json").arg(asm).args(args);
 
@@ -221,8 +217,6 @@ fn section_directive_switches_segment_by_name() {
 
 #[test]
 fn float_instructions_affect_integer_registers() {
-    // fcvt.d.w reads an integer register and fcvt.w.d writes one; the other
-    // floating-point instructions only touch floating-point registers.
     let asm = PathBuf::from("./sample/float-instructions.s");
     let out = PathBuf::from("./sample/float-instructions.json");
     run_test(asm, out);
@@ -238,8 +232,6 @@ fn undefined_calls_can_be_external() {
 
 #[test]
 fn callee_saved_restore_before_return_is_used() {
-    // The restores of s0 and sp before ret are required by the calling
-    // convention, so neither is an unused value.
     let asm = PathBuf::from("./sample/callee-saved-restore-is-used.s");
     let out = PathBuf::from("./sample/callee-saved-restore-is-used.json");
     run_test(asm, out);
@@ -412,8 +404,6 @@ fn ra_saved_at_unaligned_offset_is_restored() {
 
 #[test]
 fn unknown_store_clobbers_stack() {
-    // A store through an address the analysis cannot follow may overwrite
-    // the saved s0, so the restore is not trusted.
     let asm = PathBuf::from("./sample/unknown-store-clobbers-stack.s");
     let out = PathBuf::from("./sample/unknown-store-clobbers-stack.json");
     run_test(asm, out);
@@ -573,7 +563,6 @@ fn fix_verify(asm: &str) -> (serde_json::Value, std::process::ExitStatus) {
 
 #[test]
 fn fix_verify_reports_the_fixed_diagnostic() {
-    // pick overwrites s1 and returns in two places; the fix restores it on both.
     let (report, status) = fix_verify("./sample/fix-multiple-returns.s");
     assert!(status.success());
     assert_eq!(report["fixed_functions"], serde_json::json!(["pick"]));
@@ -622,7 +611,6 @@ fn fix_only_flagged_leaves_correct_functions_alone() {
         .output()
         .unwrap();
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    // The already-fixed file has nothing flagged, so nothing is changed.
     assert_eq!(report["fixed_functions"], serde_json::json!([]));
 }
 

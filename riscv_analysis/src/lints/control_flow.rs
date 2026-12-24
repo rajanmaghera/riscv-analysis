@@ -135,16 +135,11 @@ mod tests {
 
         let lints = run_pass(input);
 
-        // Error for function on at the program entry & 4 errors for all the
-        // unreachable instructions in `main`
         assert_eq!(lints.len(), 2);
-
-        // The first error should warn about the first instruction of `fn_a`
 
         assert_eq!(lints[0].get_error_code(), "first-instruction-is-function");
         assert_eq!(lints[0].raw_text(), "addi   a0, a0, 1");
 
-        // Next error should be about unreachable code
         assert_eq!(lints[1].get_error_code(), "unreachable-code");
         assert_eq!(lints[1].raw_text(), "li     a0, 0");
     }
@@ -165,11 +160,8 @@ mod tests {
 
         let lints = run_pass(input);
 
-        // Error for function on at the program entry & 2 errors for all the
-        // unreachable instructions in `main` after the `j` instruction
         assert_eq!(lints.len(), 2);
 
-        // The first error should warn about the first instruction of `fn_a`
         assert_eq!(lints[0].get_error_code(), "unreachable-code");
         assert_eq!(lints[0].raw_text(), "addi   a7, zero, 10");
 

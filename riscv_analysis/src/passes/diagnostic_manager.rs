@@ -44,7 +44,6 @@ impl DiagnosticManager {
     }
 }
 
-// implement indexing for DiagnosticManager
 #[cfg(test)]
 impl std::ops::Index<usize> for DiagnosticManager {
     type Output = Box<dyn IsSomeDisplayableDiagnostic>;

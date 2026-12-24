@@ -38,7 +38,6 @@ impl PrettyPrint {
         parser: &RVFileParser<T>,
         file: &Uuid,
     ) -> Option<&Vec<String>> {
-        // Load the file if we haven't already
         if !self.files.contains_key(file) {
             let path = parser.reader.get_filename(*file)?;
             let contents = fs::read_to_string(path).ok()?;
@@ -46,7 +45,6 @@ impl PrettyPrint {
             self.files.insert(*file, lines);
         }
 
-        // Return the file contents
         let contents = self.files.get(file)?;
         Some(contents)
     }
@@ -142,7 +140,6 @@ impl PrettyPrint {
             .get_filename(item.file)
             .unwrap_or("<unknown file>".to_string());
 
-        // Print the name of the error & file
         let mut acc = format!("{level}: {title}\n in file: {path}\n");
 
         // Print the relevant source region
@@ -159,7 +156,6 @@ impl PrettyPrint {
             acc.push_str(format!(" {}\n", item.description).as_str());
         }
 
-        // Print the related locations
         for related in item.related.iter().flatten() {
             acc.push_str(format!(" note: {}\n", related.description).as_str());
             if let Some(text) = self.get_file(parser, &related.file) {
@@ -270,7 +266,6 @@ impl ErrorDisplay for JSONPrint {
             .map(|d| self.wrap_item(parser, d))
             .collect();
 
-        // Print the results
         let out = TestCase { diagnostics: sub };
         let text = serde_json::to_string_pretty(&out).unwrap();
         println!("{}", text);

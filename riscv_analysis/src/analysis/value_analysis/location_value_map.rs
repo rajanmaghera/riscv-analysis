@@ -107,7 +107,6 @@ impl LocValueMap {
             }
         }
 
-        // Join memory map
         self.memory_range_map.join(&other.memory_range_map);
     }
 }

@@ -53,11 +53,8 @@ impl LintPass for StackPass {
                     .real_val_in()
                     .get(&Location::Register(RVRegister::stack_pointer()))
                 {
-                    Value::InitialStackPointer(x) if x % self.alignment == 0 && x <= 0 => {
-                        // Good, this program follows conventions
-                    }
+                    Value::InitialStackPointer(x) if x % self.alignment == 0 && x <= 0 => {}
                     Value::InitialStackPointer(x) if x > 0 => {
-                        // Caller stack frame will be corrupted
                         errors.push(
                             DiagnosticBuilder::new(
                                 "caller-stack-frame-corruption",

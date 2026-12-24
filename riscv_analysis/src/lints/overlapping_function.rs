@@ -57,7 +57,7 @@ mod tests {
         assert_eq!(parser_output.errors.len(), 0);
 
         let cfg = Manager::gen_full_cfg(&parser_output, None, &ProgramEntryType::FirstInstruction)
-            .unwrap(); // Need fn annotations
+            .unwrap();
         OverlappingFunctionPass::new().run_single_pass_along_cfg(&cfg)
     }
 
@@ -86,7 +86,6 @@ mod tests {
 
     #[test]
     fn three_overlapping_functions() {
-        // The functions `fn_a`, `fn_b`, and `fn_c` overlap
         let input = "\
             main:                      \n\
                 li     a0, 0           \n\

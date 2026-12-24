@@ -98,7 +98,6 @@ impl Function {
 
     #[must_use]
     pub fn to_save(&self) -> RegisterSet {
-        // Remove the stack pointer()
         (*self.defs() & RVRegister::callee_saved_set()) - RVRegister::stack_pointer()
     }
 

@@ -24,8 +24,8 @@ pub enum RVInstructionNode {
     JumpLinkR(JumpLinkR),
     Basic(Basic),
     Branch(Branch),
-    Store(Store),       // Stores
-    Load(Load),         // Loads, are actually mostly ITypes
+    Store(Store),
+    Load(Load),
     LoadAddr(LoadAddr), // Load address
     Csr(Csr),
     CsrI(CsrI),
