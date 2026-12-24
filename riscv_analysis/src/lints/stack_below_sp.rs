@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::rc::Rc;
 
 use uuid::Uuid;
 
 use crate::analysis::{Location, Value};
 use crate::cfg::{Cfg, CfgNode, Segment};
-use crate::parser::{
-    HasIdentity, InstructionProperties, LoadType, RVInstructionNode, RVRegister, StoreType,
-};
+use crate::parser::{HasIdentity, InstructionProperties, MemoryAccess, RVRegister};
 use crate::passes::{
     DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintPass,
 };
@@ -45,66 +44,33 @@ fn sp_offset(node: &CfgNode) -> Option<i32> {
     }
 }
 
-/// The stack bytes `[start, end)` a load or store with this base and
-/// immediate accesses, if the value analysis knows them.
-fn stack_bytes(
-    node: &CfgNode,
-    base: RVRegister,
-    imm: Option<i32>,
-    width: i32,
-) -> Option<(i32, i32)> {
-    match (node.real_val_in().get(&Location::Register(base)), imm) {
-        (Value::InitialStackPointer(x), Some(imm)) => Some((x + imm, x + imm + width)),
+/// The stack bytes a load or store accesses, if the value analysis knows
+/// them.
+fn stack_bytes(node: &CfgNode, access: Option<MemoryAccess>) -> Option<Range<i32>> {
+    let MemoryAccess {
+        base,
+        imm: Some(imm),
+        width,
+    } = access?
+    else {
+        return None;
+    };
+    match node.real_val_in().get(&Location::Register(base)) {
+        Value::InitialStackPointer(x) => Some(x + imm..x + imm + width),
         _ => None,
     }
 }
 
-fn store_bytes(node: &CfgNode) -> Option<(i32, i32)> {
-    match node.node() {
-        RVInstructionNode::Store(store) => {
-            let width = match store.inst.get() {
-                StoreType::Sb => 1,
-                StoreType::Sh => 2,
-                StoreType::Sw => 4,
-            };
-            stack_bytes(node, *store.rs1.get(), store.imm.value(), width)
-        }
-        RVInstructionNode::Float(float) if float.kind == crate::parser::FloatKind::Store => {
-            match (&float.rs1, &float.imm) {
-                (Some(rs1), Some(imm)) => stack_bytes(node, *rs1.get(), imm.value(), float.width),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
+fn store_bytes(node: &CfgNode) -> Option<Range<i32>> {
+    stack_bytes(node, node.node().store_access())
 }
 
-fn load_bytes(node: &CfgNode) -> Option<(i32, i32)> {
-    match node.node() {
-        RVInstructionNode::Load(load) => {
-            let width = match load.inst.get() {
-                LoadType::Lb | LoadType::Lbu => 1,
-                LoadType::Lh | LoadType::Lhu => 2,
-                LoadType::Lw | LoadType::Lwu => 4,
-            };
-            stack_bytes(node, *load.rs1.get(), load.imm.value(), width)
-        }
-        RVInstructionNode::Float(float) if float.kind == crate::parser::FloatKind::Load => {
-            match (&float.rs1, &float.imm) {
-                (Some(rs1), Some(imm)) => stack_bytes(node, *rs1.get(), imm.value(), float.width),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
+fn load_bytes(node: &CfgNode) -> Option<Range<i32>> {
+    stack_bytes(node, node.node().load_access())
 }
 
-fn overlaps(a: (i32, i32), b: (i32, i32)) -> bool {
-    a.0 < b.1 && b.0 < a.1
-}
-
-fn is_call(node: &CfgNode) -> bool {
-    node.calls_to().is_some() || node.is_indirect_call()
+fn overlaps(a: &Range<i32>, b: &Range<i32>) -> bool {
+    a.start < b.end && b.start < a.end
 }
 
 /// A read, after a call, of a value stored below sp.
@@ -131,8 +97,7 @@ impl LintPass for StackBelowSpPass {
             let (Some(bytes), Some(sp)) = (store_bytes(store), sp_offset(store)) else {
                 continue;
             };
-            // Only stores entirely below sp.
-            if bytes.1 > sp {
+            if bytes.end > sp {
                 continue;
             }
 
@@ -147,7 +112,7 @@ impl LintPass for StackBelowSpPass {
                     continue;
                 }
                 if let (Some(call), Some(read)) = (&call, load_bytes(&node)) {
-                    if overlaps(read, bytes) {
+                    if overlaps(&read, &bytes) {
                         let entry = reads.entry(node.id()).or_insert_with(|| {
                             order.push(node.id());
                             ClobberedRead {
@@ -167,7 +132,7 @@ impl LintPass for StackBelowSpPass {
                     }
                 }
                 // Another store to the same bytes replaces the value.
-                if store_bytes(&node).is_some_and(|b| overlaps(b, bytes)) {
+                if store_bytes(&node).is_some_and(|b| overlaps(&b, &bytes)) {
                     continue;
                 }
                 if node.is_return() {
@@ -175,8 +140,8 @@ impl LintPass for StackBelowSpPass {
                 }
                 let call = match call {
                     Some(c) => Some(c),
-                    None if is_call(&node)
-                        && sp_offset(&node).is_some_and(|call_sp| bytes.0 < call_sp) =>
+                    None if node.is_call()
+                        && sp_offset(&node).is_some_and(|call_sp| bytes.start < call_sp) =>
                     {
                         Some(Rc::clone(&node))
                     }

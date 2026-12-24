@@ -39,6 +39,12 @@ pub trait InstructionProperties {
     #[must_use]
     fn is_indirect_call(&self) -> bool;
 
+    /// Checks if an instruction calls a function, directly or through a register.
+    #[must_use]
+    fn is_call(&self) -> bool {
+        self.calls_to().is_some() || self.is_indirect_call()
+    }
+
     /// Checks if an instruction is a jump through a register that does not
     /// link and is not a return (`jr rs1` with rs1 != ra), e.g. an indirect tail call.
     #[must_use]

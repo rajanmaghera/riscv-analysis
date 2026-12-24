@@ -46,15 +46,14 @@ impl LintPass for StackPass {
             if node.segment() != Segment::Text {
                 continue;
             }
-            if node.calls_to().is_some() || node.is_indirect_call() {
-                // At each function call instruction,
-                // check that the stack pointer is a negative multiple of 4
+            if node.is_call() {
                 match node
                     .real_val_in()
                     .get(&Location::Register(RVRegister::stack_pointer()))
                 {
-                    Value::InitialStackPointer(x) if x % self.alignment == 0 && x <= 0 => {}
-                    Value::InitialStackPointer(x) if x > 0 => {
+                    Value::InitialStackPointer(offset)
+                        if offset % self.alignment == 0 && offset <= 0 => {}
+                    Value::InitialStackPointer(offset) if offset > 0 => {
                         errors.push(
                             DiagnosticBuilder::new(
                                 "caller-stack-frame-corruption",
@@ -64,19 +63,20 @@ impl LintPass for StackPass {
                             .is_error_on(node.as_ref()),
                         );
                     }
-                    Value::InitialStackPointer(x) if x % self.alignment != 0 => errors.push(
-                        DiagnosticBuilder::new(
-                            "stack-pointer-misalignment",
-                            "Stack pointer is misaligned",
-                        )
-                        .description(format!(
-                            "sp must move in multiples of {} bytes before a call, \
-                             but it has moved by {x} bytes",
-                            self.alignment
-                        ))
-                        .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
-                        .is_error_on(node.as_ref()),
-                    ),
+                    Value::InitialStackPointer(offset) if offset % self.alignment != 0 => errors
+                        .push(
+                            DiagnosticBuilder::new(
+                                "stack-pointer-misalignment",
+                                "Stack pointer is misaligned",
+                            )
+                            .description(format!(
+                                "sp must move in multiples of {} bytes before a call, \
+                             but it has moved by {offset} bytes",
+                                self.alignment
+                            ))
+                            .with_certainty(DiagnosticCertainty::IsTrueIfAssumptionsAreMet)
+                            .is_error_on(node.as_ref()),
+                        ),
                     Value::Unknown => errors.push(
                         DiagnosticBuilder::new(
                             "stack-pointer-maybe-invalid",
