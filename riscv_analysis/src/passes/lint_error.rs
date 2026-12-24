@@ -64,10 +64,6 @@ pub trait IsSomeDisplayableDiagnostic: DiagnosticLocation {
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum LintError {
-    // if a loop variable does not change, then it will infinitely run
-    // if a branch is always going to execute (i.e. if true) using constants and zero register
-    LostRegisterValue(RegisterToken),
-
     /// A register 0 is used after a call to function 1 at call site 2
     InvalidUseAfterCall(RegisterToken, Rc<Function>, LabelStringToken),
     InvalidUseBeforeAssignment(RegisterToken),
@@ -85,11 +81,6 @@ pub enum LintError {
     SaveToZero(RegisterToken),
     InvalidSegment(RVInstructionNode),
     UnknownEcall(RVInstructionNode),
-    UnknownStack(RVInstructionNode), // stack value is not definitely known
-    InvalidStackPointer(RVInstructionNode), // stack value is being overwritten
-    InvalidStackPosition(RVInstructionNode, i32), // stack value is wrong way (positive)
-    InvalidStackOffsetUsage(RVInstructionNode, i32), // read/write using invalid stack offser
-    UnreachableCode(RVInstructionNode), // -- code that is unreachable
     // SetBadRegister(Range, Register), -- used when setting registers that should not be set
     // FallOffEnd(Range), program may fall off the end of code
     // InvalidControlFlowRead(Range), -- reading from a register that is not assigned to
@@ -117,16 +108,10 @@ impl From<&LintError> for SeverityLevel {
             | LintError::InvalidSegment(_)
             | LintError::InvalidJumpToFunction(..)
             | LintError::FirstInstructionIsFunction(..)
-            | LintError::LostRegisterValue(_)
-            | LintError::NodeInManyFunctions(..)
-            | LintError::UnreachableCode(_) => SeverityLevel::Warning,
+            | LintError::NodeInManyFunctions(..) => SeverityLevel::Warning,
             LintError::UnknownEcall(_)
             | LintError::InvalidUseAfterCall(..)
             | LintError::InvalidUseBeforeAssignment(_)
-            | LintError::UnknownStack(_)
-            | LintError::InvalidStackPointer(_)
-            | LintError::InvalidStackPosition(_, _)
-            | LintError::InvalidStackOffsetUsage(_, _)
             | LintError::OverwriteCalleeSavedRegister(_) => SeverityLevel::Error,
         }
     }
@@ -147,41 +132,9 @@ impl std::fmt::Display for LintError {
                 write!(f, "First instruction is in function {}", func.name())
             }
             LintError::UnknownEcall(_) => write!(f, "Unknown ecall"),
-            LintError::UnreachableCode(_) => write!(f, "Unreachable code"),
             LintError::InvalidUseBeforeAssignment(_) => write!(f, "Invalid use before assignment"),
-            LintError::UnknownStack(_) => write!(f, "Unknown stack value"),
-            LintError::InvalidStackPointer(_) => write!(f, "Invalid stack pointer"),
-            LintError::InvalidStackPosition(_, i) => write!(
-                f,
-                "Invalid stack position: original sp {} {}",
-                {
-                    if i.is_negative() {
-                        "-"
-                    } else {
-                        "+"
-                    }
-                },
-                i.abs()
-            ),
             LintError::OverwriteCalleeSavedRegister(_) => {
                 write!(f, "Overwriting callee-saved register")
-            }
-            LintError::LostRegisterValue(r) => {
-                write!(f, "Lost register value: {r}")
-            }
-            LintError::InvalidStackOffsetUsage(_, i) => {
-                write!(
-                    f,
-                    "Invalid stack offset usage: original sp {} {}",
-                    {
-                        if i.is_negative() {
-                            "-"
-                        } else {
-                            "+"
-                        }
-                    },
-                    i.abs()
-                )
             }
             LintError::NodeInManyFunctions(_node, funcs) => {
                 write!(
@@ -212,14 +165,8 @@ impl IsSomeDisplayableDiagnostic for LintError {
             LintError::InvalidJumpToFunction(_, _, _) => "invalid-jump-to-function",
             LintError::FirstInstructionIsFunction(_, _) => "first-instruction-is-function",
             LintError::UnknownEcall(_) => "unknown-ecall",
-            LintError::UnreachableCode(_) => "unreachable-code",
             LintError::InvalidSegment(_) => "invalid-segment",
-            LintError::UnknownStack(_) => "unknown-stack",
-            LintError::InvalidStackPointer(_) => "invalid-stack-pointer",
-            LintError::InvalidStackPosition(_, _) => "invalid-stack-position",
-            LintError::InvalidStackOffsetUsage(_, _) => "invalid-stack-offset-usage",
             LintError::OverwriteCalleeSavedRegister(_) => "overwrite-callee-saved-register",
-            LintError::LostRegisterValue(_) => "lost-register-value",
             LintError::NodeInManyFunctions(_, _) => "node-in-many-functions",
         }
     }
@@ -233,14 +180,8 @@ impl IsSomeDisplayableDiagnostic for LintError {
             LintError::InvalidJumpToFunction(_, _, _) => "Invalid jump to function",
             LintError::FirstInstructionIsFunction(_, _) => "First instruction is function",
             LintError::UnknownEcall(_) => "Unknown ecall",
-            LintError::UnreachableCode(_) => "Unreachable code",
             LintError::InvalidSegment(_) => "Invalid segment",
-            LintError::UnknownStack(_) => "Unknown stack",
-            LintError::InvalidStackPointer(_) => "Invalid stack pointer",
-            LintError::InvalidStackPosition(_, _) => "Invalid stack position",
-            LintError::InvalidStackOffsetUsage(_, _) => "Invalid stack offset usage",
             LintError::OverwriteCalleeSavedRegister(_) => "Overwrite callee-saved register",
-            LintError::LostRegisterValue(_) => "Lost register value",
             LintError::NodeInManyFunctions(_, _) => "Node in many functions",
         }
     }
@@ -288,49 +229,19 @@ impl DiagnosticMessage for LintError {
     }
 }
 
-// impl LintError {
-//     pub fn long_description(&self) -> String {
-//         match self {
-//             LintError::DeadAssignment(_) => "Unused value".to_string(),
-//             LintError::SaveToZero(_) => "The result of this instruction is being stored to the zero (x0) register. This instruction has no effect.".to_string(),
-//             LintError::InvalidUseAfterCall(_,x) => format!("Register were read from after a function call to {}. Reading from these registers is invalid and likely contain garbage values.\n\nIt is possible that this register was not defined across every path within the function. If you expected this register to be a return value, re-examine the function definition.",
-//                 x.entry.labels.iter().map(|label| label.data.0.clone()).collect::<Vec<_>>().join(", ")
-//         ),
-//             LintError::ImproperFuncEntry(..) => "This function can be entered through non-conventional ways. Either by the code before or through a jump. This label is treated like a function because there is either a [jal] instruction or an explicit definition of this function.".to_string(),
-//             LintError::UnknownEcall(_) => "The ecall type is not recognized. It is possible that you did not set a7 to a value.".to_string(),
-//             LintError::UnreachableCode(_) => "This code is unreachable. It is possible that you have a jump to a label that does not exist.".to_string(),
-//             LintError::InvalidUseBeforeAssignment(_) => "This register is being used before it is assigned to.".to_string(),
-//             LintError::UnknownStack(_) => "The stack value is not definitely known.".to_string(),
-//             LintError::InvalidStackPointer(_) => "The stack pointer is being overwritten.".to_string(),
-//             LintError::InvalidStackPosition(_, _) => "The stack value is wrong way (positive).".to_string(),
-//             LintError::OverwriteCalleeSavedRegister(_, x) => format!("Register {x} is being overwritten without the original value being restored at the end of the function. This register is callee-saved and should not be overwritten.
-//             You should be saving this register to the stack at the start of the function and restoring it at the end of the function."),
-//             // TODO extend Overwrite with real value analysis if known
-//             // You saved the value of xx to the stack on line xx. Perhaps you meant
-//             // to restore from this value instead.
-//         }
-//     }
-// }
-
 impl DiagnosticLocation for LintError {
     fn range(&self) -> Range {
         match self {
             LintError::InvalidUseAfterCall(r, _, _)
             | LintError::SaveToZero(r)
             | LintError::InvalidUseBeforeAssignment(r)
-            | LintError::LostRegisterValue(r)
             | LintError::OverwriteCalleeSavedRegister(r)
             | LintError::DeadAssignment(r) => r.range(),
             LintError::InvalidJumpToFunction(r, _, _)
             | LintError::FirstInstructionIsFunction(r, _)
             | LintError::UnknownEcall(r)
-            | LintError::UnreachableCode(r)
             | LintError::InvalidSegment(r)
-            | LintError::UnknownStack(r)
-            | LintError::InvalidStackPointer(r)
-            | LintError::InvalidStackOffsetUsage(r, _)
-            | LintError::NodeInManyFunctions(r, _)
-            | LintError::InvalidStackPosition(r, _) => r.range(),
+            | LintError::NodeInManyFunctions(r, _) => r.range(),
         }
     }
 
@@ -339,19 +250,13 @@ impl DiagnosticLocation for LintError {
             LintError::InvalidUseAfterCall(r, _, _)
             | LintError::SaveToZero(r)
             | LintError::InvalidUseBeforeAssignment(r)
-            | LintError::LostRegisterValue(r)
             | LintError::OverwriteCalleeSavedRegister(r)
             | LintError::DeadAssignment(r) => r.file(),
             LintError::FirstInstructionIsFunction(r, _)
             | LintError::InvalidJumpToFunction(r, _, _)
             | LintError::UnknownEcall(r)
             | LintError::InvalidSegment(r)
-            | LintError::UnreachableCode(r)
-            | LintError::UnknownStack(r)
-            | LintError::InvalidStackPointer(r)
-            | LintError::InvalidStackOffsetUsage(r, _)
-            | LintError::NodeInManyFunctions(r, _)
-            | LintError::InvalidStackPosition(r, _) => r.file(),
+            | LintError::NodeInManyFunctions(r, _) => r.file(),
         }
     }
 
@@ -360,19 +265,13 @@ impl DiagnosticLocation for LintError {
             LintError::InvalidUseAfterCall(r, _, _)
             | LintError::SaveToZero(r)
             | LintError::InvalidUseBeforeAssignment(r)
-            | LintError::LostRegisterValue(r)
             | LintError::OverwriteCalleeSavedRegister(r)
             | LintError::DeadAssignment(r) => r.raw_text(),
             LintError::FirstInstructionIsFunction(r, _)
             | LintError::InvalidJumpToFunction(r, _, _)
             | LintError::UnknownEcall(r)
             | LintError::InvalidSegment(r)
-            | LintError::UnreachableCode(r)
-            | LintError::UnknownStack(r)
-            | LintError::InvalidStackPointer(r)
-            | LintError::InvalidStackOffsetUsage(r, _)
-            | LintError::NodeInManyFunctions(r, _)
-            | LintError::InvalidStackPosition(r, _) => r.raw_text(),
+            | LintError::NodeInManyFunctions(r, _) => r.raw_text(),
         }
     }
 }

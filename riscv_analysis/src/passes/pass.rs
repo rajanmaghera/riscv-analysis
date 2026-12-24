@@ -32,7 +32,7 @@ pub trait LintPass {
     ///    }
     ///    fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
     ///       for node in cfg.iter_source() {
-    ///         errors.push(LintError::InvalidStackPointer(node.node()));
+    ///         errors.push(LintError::InvalidSegment(node.node()));
     ///      }
     ///   }
     /// }
@@ -40,7 +40,7 @@ pub trait LintPass {
     /// let parsed = RVStringParser::parse_from_text("addi x1 x0 0");
     /// let errors = MyPass::new().run_single_pass_along_nodes(&parsed.nodes);
     /// assert_eq!(errors.len(), 1);
-    /// assert_eq!(errors.iter().next().unwrap().get_error_code(), "invalid-stack-pointer");
+    /// assert_eq!(errors.iter().next().unwrap().get_error_code(), "invalid-segment");
     /// ```
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager);
 
