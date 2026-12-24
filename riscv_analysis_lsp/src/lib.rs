@@ -1,5 +1,8 @@
 mod lsp;
-use lsp::{LSPDiag, LSPFileReader, LSPRVDiagnostic, LSPRVSingleDiagnostic, RVCompletionItem};
+use lsp::{
+    resolve_include, same_uri, LSPDiag, LSPFileReader, LSPRVDiagnostic, LSPRVSingleDiagnostic,
+    RVCompletionItem,
+};
 use lsp_types::Diagnostic;
 use riscv_analysis::parser::{CanGetURIString, ProgramEntryType, RVDocument, RVFileParser};
 use riscv_analysis::reader::FileReader;
@@ -49,7 +52,9 @@ pub fn riscv_get_diagnostics(docs: JsValue) -> JsValue {
     let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs).unwrap();
 
     let imported = imported_files(&docs);
-    let root_docs = docs.iter().filter(|doc| !imported.contains(&doc.uri));
+    let root_docs = docs
+        .iter()
+        .filter(|doc| !imported.iter().any(|uri| same_uri(uri, &doc.uri)));
 
     let errs = root_docs
         .flat_map(|f| {
@@ -74,7 +79,13 @@ pub fn riscv_get_diagnostics(docs: JsValue) -> JsValue {
 
 fn imported_files(docs: &[RVDocument]) -> HashSet<String> {
     docs.iter()
-        .flat_map(|doc| RVFileParser::new(LSPFileReader::new(docs.to_vec())).get_imports(&doc.uri))
+        .flat_map(|doc| {
+            RVFileParser::new(LSPFileReader::new(docs.to_vec()))
+                .get_imports(&doc.uri)
+                .into_iter()
+                .filter_map(|include| resolve_include(&doc.uri, &include))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -92,4 +103,27 @@ fn diagnostics_by_uri(
         by_uri.entry(item.uri).or_default().push(item.diagnostic);
     }
     by_uri
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn included_files_are_not_analysed_on_their_own() {
+        let docs = vec![
+            RVDocument {
+                uri: "file:///dir/main.s".to_string(),
+                text: ".include \"b.s\"\nmain:\n  li a7, 10\n  ecall\n".to_string(),
+            },
+            RVDocument {
+                uri: "file:///dir/b.s".to_string(),
+                text: "helper:\n  ret\n".to_string(),
+            },
+        ];
+        assert_eq!(
+            imported_files(&docs),
+            HashSet::from(["file:///dir/b.s".to_string()])
+        );
+    }
 }
