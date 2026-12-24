@@ -44,7 +44,7 @@ enum Commands {
     /// not removed.
     #[clap(name = "fix")]
     Fix(Fix),
-    /// Debug options for testing
+    /// Print only the parse errors of a file
     #[cfg(feature = "analysis_debugger")]
     #[clap(name = "debug_parse")]
     DebugParse(DebugParse),
@@ -792,7 +792,6 @@ fn main() {
         }
         #[cfg(feature = "analysis_debugger")]
         Commands::DebugParse(debu) => {
-            // Debug mode that prints out parsing errors only
             let reader = IOFileReader::new();
             let mut parser = RVFileParser::new(reader);
             let parsed = parser.parse_from_file(

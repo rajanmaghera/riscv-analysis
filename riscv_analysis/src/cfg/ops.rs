@@ -47,7 +47,8 @@ impl RVInst {
         }
     }
 
-    // To allow for scalar operations only, like stack manipulation
+    /// The arithmetic of `add`, `addi` and `sub`, the instructions that move
+    /// the stack pointer.
     #[must_use]
     pub fn scalar_op(self) -> Option<MathOp> {
         match self {

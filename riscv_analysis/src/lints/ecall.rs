@@ -4,8 +4,7 @@ use crate::{
     passes::{DiagnosticManager, LintError, LintPass},
 };
 
-// Check if every ecall has a known call number
-// Check if there are any instructions after an ecall to terminate the program
+/// Reports ecalls whose call number is unknown.
 #[non_exhaustive]
 pub struct EcallPass;
 impl EcallPass {

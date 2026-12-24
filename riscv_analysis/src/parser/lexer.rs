@@ -520,9 +520,6 @@ impl RVLexer {
     }
 
     fn lex_symbol_or_label(&mut self) -> Option<Result<RVToken, LexError>> {
-        // If a label marks an instruction, it is
-        // a label Token. If it is used to jump to
-        // some point, it is a Symbol.
         let start = self.get_pos();
         let mut symbol_str: String = String::new();
 
@@ -1078,10 +1075,6 @@ mod tests {
                 TokenType::Symbol("a1".into()),
             ]
         );
-        // Start should be inclusive
-        // End should be exclusive
-        // If this is a newline token, the end column will not "exist"
-        // since we don't go over one line.
         assert_eq!(tokens[0].range().start().zero_idx_line(), 0);
         assert_eq!(tokens[0].range().start().zero_idx_column(), 0);
         assert_eq!(tokens[0].range().start().raw_index(), 0);

@@ -107,7 +107,9 @@ pub enum IgnoreType {
 #[derive(Debug, Clone, PartialEq, Copy, Serialize, Deserialize)]
 pub enum JumpLinkType {
     Jal,
-    Tail, // Tail is a "jump-and-link" for long jumps that overwrites x6 as a temp
+    /// The `tail` pseudo-instruction: a jump that does not link (rd is x0)
+    /// and overwrites x6 (t1) as a temporary.
+    Tail,
 }
 
 #[derive(Debug, Clone, PartialEq, Copy, Serialize, Deserialize)]

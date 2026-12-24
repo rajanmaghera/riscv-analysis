@@ -10,6 +10,10 @@ use crate::passes::DiagnosticLocation;
 
 use super::{Position, RVRegister, RVToken, Range, RawToken, TokenType};
 
+/// A value with the token it was parsed from.
+///
+/// Comparison, hashing, `Debug`, `Display` and serde use only the value; the
+/// token is ignored.
 #[derive(Clone)]
 pub struct With<T> {
     token: RVToken,
@@ -73,8 +77,6 @@ impl<T> DiagnosticLocation for With<T> {
         self.token.raw_text()
     }
 }
-
-// Forwarding implementations
 
 impl<T> Serialize for With<T>
 where

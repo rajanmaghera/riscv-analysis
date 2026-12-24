@@ -68,7 +68,9 @@ pub enum LintError {
     InvalidUseAfterCall(RegisterToken, Rc<Function>, LabelStringToken),
     InvalidUseBeforeAssignment(RegisterToken),
     OverwriteCalleeSavedRegister(RegisterToken),
-    FirstInstructionIsFunction(RVInstructionNode, Rc<Function>), // if the first instruction has a function, it is incorrect
+    /// The program's first instruction is in a function that the program
+    /// also calls, so execution falls into it without a call.
+    FirstInstructionIsFunction(RVInstructionNode, Rc<Function>),
     /// A function is entered through a non-conventional way
     ///
     /// If a function has any previous items, it is entered either through the

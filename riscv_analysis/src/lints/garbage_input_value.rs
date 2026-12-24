@@ -7,8 +7,9 @@ use crate::{
 };
 
 // TODO deprecate
-// Check if there are any in values to the start of functions that are not args or saved registers
-// Check if there are any in values at the start of a program
+/// Reports registers read before they are written: at the start of a
+/// function, those that are not its arguments or callee-saved registers, and
+/// at the start of the program, those not set up before it starts.
 #[non_exhaustive]
 pub struct GarbageInputValuePass;
 impl GarbageInputValuePass {
