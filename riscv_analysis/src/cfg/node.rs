@@ -9,6 +9,7 @@ use crate::analysis::{LocValueMap, Location, Value};
 use crate::parser::InstructionProperties;
 use crate::parser::JumpLinkRType;
 use crate::parser::LabelStringToken;
+use crate::parser::MemoryAccess;
 use crate::parser::RVInstructionNode;
 use crate::parser::RVRegister;
 use std::cell::Ref;
@@ -276,7 +277,19 @@ impl CfgNode {
     /// The segment is the section of the program that this node is in.
     /// For example, the `.text` section or the `.data` section.
     pub fn segment(&self) -> Segment {
-        self.node().segment()
+        self.node.borrow().segment()
+    }
+
+    /// Get the bytes that this node stores to, if it is a store.
+    #[must_use]
+    pub fn store_access(&self) -> Option<MemoryAccess> {
+        self.node.borrow().store_access()
+    }
+
+    /// Get the bytes that this node loads from, if it is a load.
+    #[must_use]
+    pub fn load_access(&self) -> Option<MemoryAccess> {
+        self.node.borrow().load_access()
     }
 }
 

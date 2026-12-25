@@ -2,12 +2,13 @@ use std::rc::Rc;
 
 use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{symbolically_execute, LocValueMap, Location, MemoryRangeMap, Value};
+use crate::cfg::CfgNode;
 use crate::gen::FunctionMarkupPass;
+use crate::parser::RVRegister;
 use crate::parser::{HasRegisterSets, InstructionProperties, RegisterProperties};
-use crate::parser::{RVInstructionNode, RVRegister};
 use crate::passes::{CfgError, GenerationPass};
 
-fn will_maybe_not_halt(node: &RVInstructionNode, map: &LocValueMap) -> bool {
+fn will_maybe_not_halt(node: &CfgNode, map: &LocValueMap) -> bool {
     if node.is_ecall() {
         !matches!(
             map.get(&Location::Register(RVRegister::ecall_type())),
@@ -95,7 +96,7 @@ impl GenerationPass for AvailableValuePass {
                     }
                 }
 
-                if node.might_terminate() && will_maybe_not_halt(&node.node(), &val_out) {
+                if node.might_terminate() && will_maybe_not_halt(node, &val_out) {
                     nodes_to_promote.push(Rc::clone(node));
                 }
 
