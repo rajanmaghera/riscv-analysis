@@ -190,6 +190,13 @@ fn plain_ret_checks_callee_saved_registers() {
 }
 
 #[test]
+fn operations_that_change_s0_are_not_treated_as_identities() {
+    let asm = PathBuf::from("./sample/s0-changed-by-near-identity.s");
+    let out = PathBuf::from("./sample/s0-changed-by-near-identity.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn misaligned_sp_at_call_is_reported_without_panicking() {
     // sp is 18 bytes below its entry value at the call. The call's stack
     // clobber used to end at a misaligned offset and trip the alignment

@@ -1,0 +1,220 @@
+{
+    "diagnostics": [
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register may not be restored",
+            "description": "Registers s0 is/are potentially not restored",
+            "level": "Warning",
+            "range": {
+                "start": {
+                    "line": 14,
+                    "column": 4,
+                    "raw": 196
+                },
+                "end": {
+                    "line": 14,
+                    "column": 7,
+                    "raw": 199
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 13,
+                            "column": 4,
+                            "raw": 178
+                        },
+                        "end": {
+                            "line": 13,
+                            "column": 17,
+                            "raw": 191
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register may not be restored",
+            "description": "Registers s0 is/are potentially not restored",
+            "level": "Warning",
+            "range": {
+                "start": {
+                    "line": 19,
+                    "column": 4,
+                    "raw": 255
+                },
+                "end": {
+                    "line": 19,
+                    "column": 7,
+                    "raw": 258
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 18,
+                            "column": 4,
+                            "raw": 236
+                        },
+                        "end": {
+                            "line": 18,
+                            "column": 18,
+                            "raw": 250
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register may not be restored",
+            "description": "Registers s0 is/are potentially not restored",
+            "level": "Warning",
+            "range": {
+                "start": {
+                    "line": 24,
+                    "column": 4,
+                    "raw": 314
+                },
+                "end": {
+                    "line": 24,
+                    "column": 7,
+                    "raw": 317
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 23,
+                            "column": 4,
+                            "raw": 295
+                        },
+                        "end": {
+                            "line": 23,
+                            "column": 18,
+                            "raw": 309
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register may not be restored",
+            "description": "Registers s0 is/are potentially not restored",
+            "level": "Warning",
+            "range": {
+                "start": {
+                    "line": 29,
+                    "column": 4,
+                    "raw": 367
+                },
+                "end": {
+                    "line": 29,
+                    "column": 7,
+                    "raw": 370
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 28,
+                            "column": 4,
+                            "raw": 348
+                        },
+                        "end": {
+                            "line": 28,
+                            "column": 18,
+                            "raw": 362
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register may not be restored",
+            "description": "Registers s0 is/are potentially not restored",
+            "level": "Warning",
+            "range": {
+                "start": {
+                    "line": 34,
+                    "column": 4,
+                    "raw": 419
+                },
+                "end": {
+                    "line": 34,
+                    "column": 7,
+                    "raw": 422
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 33,
+                            "column": 4,
+                            "raw": 399
+                        },
+                        "end": {
+                            "line": 33,
+                            "column": 19,
+                            "raw": 414
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "file": "sample/s0-changed-by-near-identity.s",
+            "title": "Callee saved register is not restored",
+            "description": "Registers s0 is/are not restored",
+            "level": "Error",
+            "range": {
+                "start": {
+                    "line": 38,
+                    "column": 4,
+                    "raw": 457
+                },
+                "end": {
+                    "line": 38,
+                    "column": 7,
+                    "raw": 460
+                }
+            },
+            "related": [
+                {
+                    "file": "sample/s0-changed-by-near-identity.s",
+                    "description": "s0 may not get its original value back here",
+                    "range": {
+                        "start": {
+                            "line": 37,
+                            "column": 4,
+                            "raw": 438
+                        },
+                        "end": {
+                            "line": 37,
+                            "column": 18,
+                            "raw": 452
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}
