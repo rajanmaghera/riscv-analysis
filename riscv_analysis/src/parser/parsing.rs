@@ -469,6 +469,18 @@ impl RVParser {
         Ok(self.peek_operand()?.is_some_and(|t| t.as_lparen().is_ok()))
     }
 
+    /// Get the CSR and source register of `csrw`, `csrs` or `csrc`. The
+    /// RISC-V manual puts the CSR first and RARS puts the register first.
+    fn get_csr_and_reg(&mut self) -> Result<(With<CsrImm>, RegisterToken), LexError> {
+        let first = self.get_any()?;
+        if let Ok(reg) = first.as_reg() {
+            Ok((self.get_csrimm()?, reg))
+        } else {
+            let csr = first.as_type([ExpectedType::Register, ExpectedType::CsrImm])?;
+            Ok((csr, self.get_reg()?))
+        }
+    }
+
     fn take_raw_token(&mut self) -> Result<RawToken, LexError> {
         self.raw_token.take().ok_or(LexError::UnexpectedEOF)
     }
@@ -1301,8 +1313,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     ))
                                 }
                                 PseudoType::Csrc | PseudoType::Csrs | PseudoType::Csrw => {
-                                    let rs1 = parser.get_reg()?;
-                                    let csr = parser.get_csrimm()?;
+                                    let (csr, rs1) = parser.get_csr_and_reg()?;
                                     let inst = match inst {
                                         PseudoType::Csrc => CsrType::Csrrc,
                                         PseudoType::Csrs => CsrType::Csrrs,
