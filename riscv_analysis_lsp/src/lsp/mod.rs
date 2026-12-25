@@ -63,7 +63,7 @@ impl LSPDiag for DiagnosticItem {
                 code: None,
                 code_description: None,
                 source: None,
-                message: self.long_description.clone(),
+                message: message(self),
                 related_information: self.related.clone().map(|f| {
                     f.into_iter()
                         .map(|f1| DiagnosticRelatedInformation {
@@ -82,6 +82,16 @@ impl LSPDiag for DiagnosticItem {
                 data: None,
             },
         }
+    }
+}
+
+fn message(item: &DiagnosticItem) -> String {
+    if item.long_description.is_empty() {
+        item.title.clone()
+    } else if item.long_description.starts_with(&item.title) {
+        item.long_description.clone()
+    } else {
+        format!("{}: {}", item.title, item.long_description)
     }
 }
 
@@ -222,6 +232,7 @@ fn percent_decode(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use riscv_analysis::parser::ProgramEntryType;
 
     fn reader_for(docs: &[(&str, &str)]) -> LSPFileReader {
         LSPFileReader::new(
@@ -232,6 +243,39 @@ mod tests {
                 })
                 .collect(),
         )
+    }
+
+    fn messages(text: &str) -> Vec<String> {
+        let mut parser = RVFileParser::new(reader_for(&[("file:///main.s", text)]));
+        parser
+            .run("file:///main.s", &ProgramEntryType::FirstInstruction)
+            .unwrap()
+            .iter()
+            .map(|item| item.to_lsp_diag(&parser).diagnostic.message)
+            .collect()
+    }
+
+    #[test]
+    fn message_is_the_title_without_a_description() {
+        assert_eq!(
+            messages("main:\n li t0, 1\n li a7, 10\n ecall\n"),
+            ["Unused value"]
+        );
+    }
+
+    #[test]
+    fn message_has_the_title_before_the_description() {
+        assert_eq!(
+            messages("main:\n li a7, 10\n ecall\n j main\n"),
+            ["Unreachable line of code: There is no path to this instruction."]
+        );
+    }
+
+    #[test]
+    fn message_does_not_repeat_the_title() {
+        let messages = messages("main:\n add a0, a1, 5\n li a7, 10\n ecall\n");
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].matches("Expected").count(), 1);
     }
 
     #[test]
