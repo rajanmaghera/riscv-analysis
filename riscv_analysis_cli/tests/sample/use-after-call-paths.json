@@ -1,0 +1,184 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 9,
+          "raw": 112
+        },
+        "end": {
+          "line": 9,
+          "column": 11,
+          "raw": 114
+        }
+      }
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 9,
+          "raw": 185
+        },
+        "end": {
+          "line": 13,
+          "column": 11,
+          "raw": 187
+        }
+      }
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Invalid use after call",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 17,
+          "raw": 193
+        },
+        "end": {
+          "line": 13,
+          "column": 19,
+          "raw": 195
+        }
+      },
+      "related": [
+        {
+          "file": "sample/use-after-call-paths.s",
+          "description": "Call to function g occurs here",
+          "range": {
+            "start": {
+              "line": 10,
+              "column": 9,
+              "raw": 127
+            },
+            "end": {
+              "line": 10,
+              "column": 10,
+              "raw": 128
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 16,
+          "column": 9,
+          "raw": 228
+        },
+        "end": {
+          "line": 16,
+          "column": 11,
+          "raw": 230
+        }
+      }
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Invalid use after call",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 16,
+          "column": 13,
+          "raw": 232
+        },
+        "end": {
+          "line": 16,
+          "column": 15,
+          "raw": 234
+        }
+      },
+      "related": [
+        {
+          "file": "sample/use-after-call-paths.s",
+          "description": "Call to function g occurs here",
+          "range": {
+            "start": {
+              "line": 10,
+              "column": 9,
+              "raw": 127
+            },
+            "end": {
+              "line": 10,
+              "column": 10,
+              "raw": 128
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 20,
+          "column": 9,
+          "raw": 282
+        },
+        "end": {
+          "line": 20,
+          "column": 11,
+          "raw": 284
+        }
+      }
+    },
+    {
+      "file": "sample/use-after-call-paths.s",
+      "title": "Invalid use after call",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 20,
+          "column": 17,
+          "raw": 290
+        },
+        "end": {
+          "line": 20,
+          "column": 19,
+          "raw": 292
+        }
+      },
+      "related": [
+        {
+          "file": "sample/use-after-call-paths.s",
+          "description": "Call to function g occurs here",
+          "range": {
+            "start": {
+              "line": 19,
+              "column": 9,
+              "raw": 271
+            },
+            "end": {
+              "line": 19,
+              "column": 10,
+              "raw": 272
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
