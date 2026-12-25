@@ -213,6 +213,13 @@ fn invalid_label_offsets_are_parse_errors() {
 }
 
 #[test]
+fn snez_ecall_number() {
+    let asm = in_tests_dir("sample/snez-ecall-number.s");
+    let out = in_tests_dir("sample/snez-ecall-number.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn float_instructions_affect_integer_registers() {
     let asm = PathBuf::from("./sample/float-instructions.s");
     let out = PathBuf::from("./sample/float-instructions.json");

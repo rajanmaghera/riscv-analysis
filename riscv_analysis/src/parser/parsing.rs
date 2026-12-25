@@ -991,7 +991,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         mem::take(&mut parser.current_labels),
                                     ))
                                 }
-                                PseudoType::Bltz | PseudoType::Bgtz => {
+                                PseudoType::Bltz => {
                                     let rs1 = parser.get_reg()?;
                                     let label = parser.get_label()?;
                                     let raw_token = parser.take_raw_token()?;
@@ -999,6 +999,20 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         With::new(BranchType::Blt, next_node.clone()),
                                         rs1,
                                         With::new(RVRegister::X0, next_node.clone()),
+                                        label,
+                                        raw_token,
+                                        parser.current_segment,
+                                        mem::take(&mut parser.current_labels),
+                                    ))
+                                }
+                                PseudoType::Bgtz => {
+                                    let rs2 = parser.get_reg()?;
+                                    let label = parser.get_label()?;
+                                    let raw_token = parser.take_raw_token()?;
+                                    Ok(RVInstructionNode::new_branch(
+                                        With::new(BranchType::Blt, next_node.clone()),
+                                        With::new(RVRegister::X0, next_node.clone()),
+                                        rs2,
                                         label,
                                         raw_token,
                                         parser.current_segment,
@@ -1049,13 +1063,13 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                 }
                                 PseudoType::Snez => {
                                     let rd = parser.get_reg()?;
-                                    let rs1 = parser.get_reg()?;
+                                    let rs2 = parser.get_reg()?;
                                     let raw_token = parser.take_raw_token()?;
-                                    Ok(RVInstructionNode::new_iarith(
-                                        With::new(IArithType::Sltiu, next_node.clone()),
+                                    Ok(RVInstructionNode::new_arith(
+                                        With::new(ArithType::Sltu, next_node.clone()),
                                         rd,
-                                        rs1,
-                                        With::new(Imm::new(0), next_node.clone()),
+                                        With::new(RVRegister::X0, next_node.clone()),
+                                        rs2,
                                         raw_token,
                                         parser.current_segment,
                                         mem::take(&mut parser.current_labels),
@@ -1073,7 +1087,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         mem::take(&mut parser.current_labels),
                                     ))
                                 }
-                                PseudoType::Bgez | PseudoType::Blez => {
+                                PseudoType::Bgez => {
                                     let rs1 = parser.get_reg()?;
                                     let label = parser.get_label()?;
                                     let raw_token = parser.take_raw_token()?;
@@ -1081,6 +1095,20 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         With::new(BranchType::Bge, next_node.clone()),
                                         rs1,
                                         With::new(RVRegister::X0, next_node.clone()),
+                                        label,
+                                        raw_token,
+                                        parser.current_segment,
+                                        mem::take(&mut parser.current_labels),
+                                    ))
+                                }
+                                PseudoType::Blez => {
+                                    let rs2 = parser.get_reg()?;
+                                    let label = parser.get_label()?;
+                                    let raw_token = parser.take_raw_token()?;
+                                    Ok(RVInstructionNode::new_branch(
+                                        With::new(BranchType::Bge, next_node.clone()),
+                                        With::new(RVRegister::X0, next_node.clone()),
+                                        rs2,
                                         label,
                                         raw_token,
                                         parser.current_segment,
