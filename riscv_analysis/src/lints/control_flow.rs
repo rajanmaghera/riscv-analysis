@@ -1,10 +1,10 @@
 use crate::cfg::Segment;
 use crate::{
     cfg::Cfg,
-    parser::InstructionProperties,
-    passes::{DiagnosticBuilder, DiagnosticManager, LintError, LintPass},
+    parser::{HasIdentity, InstructionProperties},
+    passes::{DiagnosticBuilder, DiagnosticLocation, DiagnosticManager, LintError, LintPass},
 };
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 /// This pass checks for the following control flow issues:
 /// - A function is entered through the first line of code (Why?).
@@ -30,6 +30,11 @@ impl LintPass for ControlFlowPass {
         "control-flow"
     }
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
+        let positions = cfg
+            .iter_source()
+            .enumerate()
+            .map(|(position, node)| (node.id(), position))
+            .collect::<HashMap<_, _>>();
         for node in cfg.iter_source() {
             if node.is_function_entry() {
                 for function in node.functions().iter() {
@@ -59,7 +64,8 @@ impl LintPass for ControlFlowPass {
                     // functions are errors
                     if let Some(jump) = cfg
                         .get_prevs(node.as_ref())
-                        .find(|prev| prev.is_unconditional_jump())
+                        .filter(|prev| prev.is_unconditional_jump())
+                        .min_by_key(|prev| positions.get(&prev.id()))
                     {
                         errors.push(LintError::InvalidJumpToFunction(
                             node.node().clone(),

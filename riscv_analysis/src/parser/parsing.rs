@@ -85,8 +85,19 @@ impl<T: FileReader> RVFileParser<T> {
             Ok(lints) => diags.extend(lints.iter().map(DiagnosticItem::from_displayable)),
             Err(err) => diags.push(DiagnosticItem::from(*err)),
         }
-        diags.sort();
+        self.sort_diagnostics(&mut diags);
         Ok(diags)
+    }
+
+    /// Sort diagnostics by the path of their file, then by position and
+    /// content, so that the order is the same on every run.
+    pub fn sort_diagnostics(&self, diagnostics: &mut [DiagnosticItem]) {
+        diagnostics.sort_by(|a, b| {
+            self.reader
+                .get_filename(a.file)
+                .cmp(&self.reader.get_filename(b.file))
+                .then_with(|| a.cmp(b))
+        });
     }
 
     pub fn new(reader: T) -> RVFileParser<T> {

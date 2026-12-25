@@ -28,6 +28,20 @@ pub struct Cfg {
     function_to_call_sites_map: HashMap<Rc<Function>, HashSet<Rc<CfgNode>>>,
 }
 
+fn check_labels_are_new<T>(
+    node: &RVInstructionNode,
+    labels: &HashMap<String, T>,
+) -> Result<(), Box<CfgError>> {
+    let duplicate = node
+        .label_names()
+        .filter(|label| labels.contains_key(label.as_str()))
+        .min();
+    match duplicate {
+        Some(label) => Err(Box::new(CfgError::DuplicateLabel(label.clone()))),
+        None => Ok(()),
+    }
+}
+
 impl Cfg {
     /// Get an iterator over the `Cfg` nodes in source order.
     #[must_use]
@@ -164,11 +178,7 @@ impl Cfg {
                 ProgramEntryType::None => false,
             };
 
-            for label in node.label_names() {
-                if labels.keys().any(|x| x == label.as_str()) {
-                    return Err(Box::new(CfgError::DuplicateLabel(label.clone())));
-                }
-            }
+            check_labels_are_new(&node, &labels)?;
 
             let is_function_entry = node.label_names().any(|label| call_names.contains(label));
 
