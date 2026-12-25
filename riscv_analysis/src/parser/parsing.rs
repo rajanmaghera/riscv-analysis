@@ -2,6 +2,7 @@ use std::collections::{HashSet, VecDeque};
 use uuid::Uuid;
 
 use super::imm::{CsrImm, Imm};
+use super::operand::{FloatRegister, LParen, Operand, OperandChoice, RParen, Text};
 use super::token::RVToken;
 use super::{ExpectedType, LabelString, LabelStringToken, ParseError, RegisterToken, With};
 use crate::cfg::Segment;
@@ -220,63 +221,42 @@ impl TryFrom<RVToken> for String {
 }
 
 impl RVToken {
-    fn as_type<T: TryFrom<RVToken>, const N: usize>(
-        &self,
-        errors: [ExpectedType; N],
-    ) -> Result<With<T>, LexError> {
-        T::try_from(self.clone())
-            .map(|x| With::new(x, self.clone()))
-            .map_err(|_| LexError::Expected(errors.into(), Box::new(self.clone())))
+    fn as_type<T: Operand>(&self) -> Result<With<T>, LexError> {
+        let mut choice = OperandChoice::new(self.clone());
+        choice.try_as().ok_or_else(|| choice.into_error())
     }
 
     fn as_lparen(&self) -> Result<(), LexError> {
-        match self.token_type() {
-            TokenType::LParen => Ok(()),
-            _ => Err(LexError::Expected(
-                vec![ExpectedType::LParen],
-                Box::new(self.clone()),
-            )),
-        }
+        self.as_type::<LParen>().map(drop)
     }
 
     fn as_rparen(&self) -> Result<(), LexError> {
-        match self.token_type() {
-            TokenType::RParen => Ok(()),
-            _ => Err(LexError::Expected(
-                vec![ExpectedType::RParen],
-                Box::new(self.clone()),
-            )),
-        }
+        self.as_type::<RParen>().map(drop)
     }
 
     fn as_reg(&self) -> Result<RegisterToken, LexError> {
-        self.as_type([ExpectedType::Register])
+        self.as_type()
     }
 
     fn as_imm(&self) -> Result<With<Imm>, LexError> {
-        self.as_type([ExpectedType::Imm])
+        self.as_type()
     }
 
     fn as_label(&self) -> Result<LabelStringToken, LexError> {
-        self.as_type([ExpectedType::Label])
+        self.as_type()
     }
 
     fn as_symbol(&self) -> Result<With<String>, LexError> {
-        self.as_type([ExpectedType::Symbol])
+        self.as_type()
     }
 
     fn as_csrimm(&self) -> Result<With<CsrImm>, LexError> {
-        self.as_type([ExpectedType::CsrImm])
+        self.as_type()
     }
 
     fn as_string(&self) -> Result<With<String>, LexError> {
-        match self.token_type() {
-            TokenType::Symbol(s) | TokenType::String(s) => Ok(With::new(s.clone(), self.clone())),
-            _ => Err(LexError::Expected(
-                vec![ExpectedType::String],
-                Box::new(self.clone()),
-            )),
-        }
+        self.as_type::<Text>()
+            .map(|text| With::new(text.get().0.clone(), self.clone()))
     }
 }
 
@@ -316,14 +296,7 @@ impl RVParser {
     /// Get a floating-point register. Floating-point registers are not
     /// modelled, so only its presence is checked.
     fn get_float_reg(&mut self) -> Result<(), LexError> {
-        let token = self.get_any()?;
-        match token.token_type() {
-            TokenType::Symbol(s) if is_float_register(s) => Ok(()),
-            _ => Err(LexError::Expected(
-                vec![ExpectedType::Register],
-                Box::new(token),
-            )),
-        }
+        self.get_any()?.as_type::<FloatRegister>().map(drop)
     }
 
     /// Returns if the next token is a floating-point register.
@@ -472,12 +445,13 @@ impl RVParser {
     /// Get the CSR and source register of `csrw`, `csrs` or `csrc`. The
     /// RISC-V manual puts the CSR first and RARS puts the register first.
     fn get_csr_and_reg(&mut self) -> Result<(With<CsrImm>, RegisterToken), LexError> {
-        let first = self.get_any()?;
-        if let Ok(reg) = first.as_reg() {
+        let mut first = OperandChoice::new(self.get_any()?);
+        if let Some(reg) = first.try_as::<RVRegister>() {
             Ok((self.get_csrimm()?, reg))
-        } else {
-            let csr = first.as_type([ExpectedType::Register, ExpectedType::CsrImm])?;
+        } else if let Some(csr) = first.try_as::<CsrImm>() {
             Ok((csr, self.get_reg()?))
+        } else {
+            Err(first.into_error())
         }
     }
 
@@ -619,9 +593,9 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                 ));
                             }
 
-                            let next = parser.get_any()?;
+                            let mut next = OperandChoice::new(parser.get_any()?);
 
-                            return if let Ok(reg) = next.as_reg() {
+                            return if let Some(reg) = next.try_as::<RVRegister>() {
                                 let name = parser.get_label()?;
                                 let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link(
@@ -632,7 +606,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
                                 ))
-                            } else if let Ok(name) = next.as_label() {
+                            } else if let Some(name) = next.try_as::<LabelString>() {
                                 let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link(
                                     With::new(inst, next_node.clone()),
@@ -643,10 +617,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else {
-                                Err(LexError::Expected(
-                                    vec![ExpectedType::Register, ExpectedType::Label],
-                                    Box::new(next),
-                                ))
+                                Err(next.into_error())
                             };
                         }
                         RVInstType::JumpLinkR(inst) => {
@@ -663,8 +634,8 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ));
                             }
-                            let next = parser.get_any()?;
-                            return if let Ok(rs1) = next.as_reg() {
+                            let mut next = OperandChoice::new(parser.get_any()?);
+                            return if let Some(rs1) = next.try_as::<RVRegister>() {
                                 let imm = parser.get_imm()?;
                                 let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link_r(
@@ -676,7 +647,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
                                 ))
-                            } else if let Ok(imm) = next.as_imm() {
+                            } else if let Some(imm) = next.try_as::<Imm>() {
                                 if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
@@ -703,7 +674,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         mem::take(&mut parser.current_labels),
                                     ))
                                 }
-                            } else if let Ok(()) = next.as_lparen() {
+                            } else if next.try_as::<LParen>().is_some() {
                                 let rs1 = parser.get_reg()?;
                                 parser.expect_rparen()?;
                                 let raw_token = parser.take_raw_token()?;
@@ -717,20 +688,13 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else {
-                                Err(LexError::Expected(
-                                    vec![
-                                        ExpectedType::Register,
-                                        ExpectedType::Imm,
-                                        ExpectedType::LParen,
-                                    ],
-                                    Box::new(next),
-                                ))
+                                Err(next.into_error())
                             };
                         }
                         RVInstType::Load(inst) => {
                             let rd = parser.get_reg()?;
-                            let next = parser.get_any()?;
-                            return if let Ok(imm) = next.as_imm() {
+                            let mut next = OperandChoice::new(parser.get_any()?);
+                            return if let Some(imm) = next.try_as::<Imm>() {
                                 if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
@@ -757,7 +721,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         mem::take(&mut parser.current_labels),
                                     ))
                                 }
-                            } else if let Ok(label) = next.as_label() {
+                            } else if let Some(label) = next.try_as::<LabelString>() {
                                 let raw_token = parser.take_raw_token()?;
                                 parser.queue.push_back(RVInstructionNode::new_load(
                                     With::new(inst, next_node.clone()),
@@ -776,7 +740,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
                                 ))
-                            } else if let Ok(()) = next.as_lparen() {
+                            } else if next.try_as::<LParen>().is_some() {
                                 let rs1 = parser.get_reg()?;
                                 parser.expect_rparen()?;
                                 let raw_token = parser.take_raw_token()?;
@@ -790,21 +754,14 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else {
-                                Err(LexError::Expected(
-                                    vec![
-                                        ExpectedType::Label,
-                                        ExpectedType::Imm,
-                                        ExpectedType::LParen,
-                                    ],
-                                    Box::new(next),
-                                ))
+                                Err(next.into_error())
                             };
                         }
                         RVInstType::Store(inst) => {
                             let rs2 = parser.get_reg()?;
-                            let next = parser.get_any()?;
+                            let mut next = OperandChoice::new(parser.get_any()?);
 
-                            return if let Ok(imm) = next.as_imm() {
+                            return if let Some(imm) = next.try_as::<Imm>() {
                                 if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
@@ -854,7 +811,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         mem::take(&mut parser.current_labels),
                                     ))
                                 }
-                            } else if let Ok(label) = next.as_label() {
+                            } else if let Some(label) = next.try_as::<LabelString>() {
                                 let temp_reg = parser.get_reg()?;
                                 let raw_token = parser.take_raw_token()?;
                                 parser.queue.push_back(RVInstructionNode::new_store(
@@ -874,7 +831,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
                                 ))
-                            } else if let Ok(()) = next.as_lparen() {
+                            } else if next.try_as::<LParen>().is_some() {
                                 let rs1 = parser.get_reg()?;
                                 parser.expect_rparen()?;
                                 let raw_token = parser.take_raw_token()?;
@@ -888,14 +845,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else {
-                                Err(LexError::Expected(
-                                    vec![
-                                        ExpectedType::Label,
-                                        ExpectedType::Imm,
-                                        ExpectedType::LParen,
-                                    ],
-                                    Box::new(next),
-                                ))
+                                Err(next.into_error())
                             };
                         }
                         RVInstType::Branch(inst) => {
