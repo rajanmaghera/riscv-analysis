@@ -79,6 +79,8 @@ pub enum LintError {
     ///
     /// (First line in function, line where function is entered through, function)
     InvalidJumpToFunction(RVInstructionNode, RVInstructionNode, Rc<Function>),
+    /// Execution can continue past the last instruction of the code.
+    FallOffEnd(RVInstructionNode),
     DeadAssignment(RegisterToken),
     SaveToZero(RegisterToken),
     InvalidSegment(RVInstructionNode),
@@ -102,6 +104,7 @@ impl From<&LintError> for SeverityLevel {
             | LintError::SaveToZero(_)
             | LintError::InvalidSegment(_)
             | LintError::InvalidJumpToFunction(..)
+            | LintError::FallOffEnd(_)
             | LintError::FirstInstructionIsFunction(..)
             | LintError::NodeInManyFunctions(..) => SeverityLevel::Warning,
             LintError::UnknownEcall(_)
@@ -122,6 +125,7 @@ impl std::fmt::Display for LintError {
             }
             LintError::InvalidSegment(_) => write!(f, "Node is in the incorrect segment"),
             LintError::InvalidJumpToFunction(..) => write!(f, "Invalid jump to function"),
+            LintError::FallOffEnd(_) => write!(f, "Execution can run past the end of the code"),
             LintError::FirstInstructionIsFunction(_, func) => {
                 write!(f, "First instruction is in function {}", func.name())
             }
@@ -157,6 +161,7 @@ impl IsSomeDisplayableDiagnostic for LintError {
             LintError::InvalidUseAfterCall(_, _, _) => "invalid-use-after-call",
             LintError::InvalidUseBeforeAssignment(_) => "invalid-use-before-assignment",
             LintError::InvalidJumpToFunction(_, _, _) => "invalid-jump-to-function",
+            LintError::FallOffEnd(_) => "fall-off-end",
             LintError::FirstInstructionIsFunction(_, _) => "first-instruction-is-function",
             LintError::UnknownEcall(_) => "unknown-ecall",
             LintError::InvalidSegment(_) => "invalid-segment",
@@ -172,6 +177,7 @@ impl IsSomeDisplayableDiagnostic for LintError {
             LintError::InvalidUseAfterCall(_, _, _) => "Invalid use after call",
             LintError::InvalidUseBeforeAssignment(_) => "Invalid use before assignment",
             LintError::InvalidJumpToFunction(_, _, _) => "Invalid jump to function",
+            LintError::FallOffEnd(_) => "Execution can run past the end of the code",
             LintError::FirstInstructionIsFunction(_, _) => "First instruction is function",
             LintError::UnknownEcall(_) => "Unknown ecall",
             LintError::InvalidSegment(_) => "Invalid segment",
@@ -198,6 +204,11 @@ impl DiagnosticMessage for LintError {
                 If you see this, check the following suggestions: \
                 - Did you call this code as a function (jal ra <label>) rather than a jump (jal zero <label>)? \
                 ".to_string()
+            }
+            LintError::FallOffEnd(_) => {
+                "Nothing stops execution after this instruction, so whatever is in memory \
+                after it runs next. End the code with a return, a jump or an exit ecall."
+                    .to_string()
             }
             _ => self.description(),
             }
@@ -232,6 +243,7 @@ impl DiagnosticLocation for LintError {
             | LintError::OverwriteCalleeSavedRegister(r)
             | LintError::DeadAssignment(r) => r.range(),
             LintError::InvalidJumpToFunction(r, _, _)
+            | LintError::FallOffEnd(r)
             | LintError::FirstInstructionIsFunction(r, _)
             | LintError::UnknownEcall(r)
             | LintError::InvalidSegment(r)
@@ -248,6 +260,7 @@ impl DiagnosticLocation for LintError {
             | LintError::DeadAssignment(r) => r.file(),
             LintError::FirstInstructionIsFunction(r, _)
             | LintError::InvalidJumpToFunction(r, _, _)
+            | LintError::FallOffEnd(r)
             | LintError::UnknownEcall(r)
             | LintError::InvalidSegment(r)
             | LintError::NodeInManyFunctions(r, _) => r.file(),
@@ -263,6 +276,7 @@ impl DiagnosticLocation for LintError {
             | LintError::DeadAssignment(r) => r.raw_text(),
             LintError::FirstInstructionIsFunction(r, _)
             | LintError::InvalidJumpToFunction(r, _, _)
+            | LintError::FallOffEnd(r)
             | LintError::UnknownEcall(r)
             | LintError::InvalidSegment(r)
             | LintError::NodeInManyFunctions(r, _) => r.raw_text(),
