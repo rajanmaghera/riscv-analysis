@@ -12,6 +12,8 @@ use std::str::FromStr;
 
 mod completion;
 pub use completion::*;
+mod hover;
+pub use hover::hover;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
