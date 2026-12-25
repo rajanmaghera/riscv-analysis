@@ -21,7 +21,7 @@ use riscv_analysis::passes::{Manager, PhaseTimings};
 use clap::{Args, Parser, Subcommand};
 use riscv_analysis::cfg::RegisterSet;
 use riscv_analysis::parser::{
-    HasRegisterSets, InstructionProperties, LabelString, Position, ProgramEntryType,
+    FunctionDef, HasRegisterSets, InstructionProperties, LabelString, Position, ProgramEntryType,
     RVParserOutput, RVRegister, RVToken, Range, TokenType, With,
 };
 use riscv_analysis::reader::{FileReader, FileReaderError};
@@ -49,46 +49,6 @@ enum Commands {
     #[cfg(feature = "analysis_debugger")]
     #[clap(name = "debug_parse")]
     DebugParse(DebugParse),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct FunctionDef {
-    name: String,
-    arg_registers: HashSet<RVRegister>,
-    ret_registers: HashSet<RVRegister>,
-}
-
-impl FromStr for FunctionDef {
-    type Err = &'static str;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let error_msg = "function name not in format \"func_name:a0,a1:a0\"";
-        let (name, args_rets) = s.split_once(':').ok_or(error_msg)?;
-        let (args, rets) = args_rets.split_once(':').ok_or(error_msg)?;
-
-        Ok(Self {
-            name: name.to_string(),
-            arg_registers: args
-                .split(',')
-                .filter_map(|x| {
-                    if x.is_empty() {
-                        None
-                    } else {
-                        Some(RVRegister::from_str(x).map_err(|()| error_msg))
-                    }
-                })
-                .collect::<Result<HashSet<_>, _>>()?,
-            ret_registers: rets
-                .split(',')
-                .filter_map(|x| {
-                    if x.is_empty() {
-                        None
-                    } else {
-                        Some(RVRegister::from_str(x).map_err(|()| error_msg))
-                    }
-                })
-                .collect::<Result<HashSet<_>, _>>()?,
-        })
-    }
 }
 
 #[derive(Args)]
@@ -422,8 +382,8 @@ fn function_signatures(
             .map(|item| {
                 (
                     cli_label(&item.name, file),
-                    item.arg_registers.iter().copied().collect(),
-                    item.ret_registers.iter().copied().collect(),
+                    item.registers.arguments,
+                    item.registers.returns,
                 )
             })
             .chain(undefined)
