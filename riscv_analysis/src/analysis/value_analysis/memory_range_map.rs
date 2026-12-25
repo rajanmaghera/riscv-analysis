@@ -144,7 +144,7 @@ impl MemoryRangeMap {
                 "{}R+[{:#010X}] +{:#0X} => {}",
                 if idx == 0 { "" } else { " ; " },
                 start,
-                end - start,
+                end.abs_diff(start),
                 val
             )?;
         }
@@ -213,6 +213,13 @@ mod tests {
         let mut mem = MemoryRangeMap::new();
         mem.insert(-8, Value::Const(123));
         assert_eq!(dump(&mem), "R+[0xFFFFFFF8] +0x4 => 123");
+    }
+
+    #[test]
+    fn dump_range_longer_than_i32_max() {
+        let mut mem = MemoryRangeMap::new();
+        mem.insert_range(i32::MIN..i32::MAX, Value::Unknown);
+        assert_eq!(dump(&mem), "R+[0x80000000] +0xFFFFFFFF => T");
     }
 
     #[test]
