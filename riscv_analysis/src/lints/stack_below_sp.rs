@@ -61,15 +61,15 @@ fn stack_bytes(node: &CfgNode, access: Option<MemoryAccess>) -> Option<Range<i32
     }
 }
 
-fn store_bytes(node: &CfgNode) -> Option<Range<i32>> {
+pub(super) fn store_bytes(node: &CfgNode) -> Option<Range<i32>> {
     stack_bytes(node, node.node().store_access())
 }
 
-fn load_bytes(node: &CfgNode) -> Option<Range<i32>> {
+pub(super) fn load_bytes(node: &CfgNode) -> Option<Range<i32>> {
     stack_bytes(node, node.node().load_access())
 }
 
-fn overlaps(a: &Range<i32>, b: &Range<i32>) -> bool {
+pub(super) fn overlaps(a: &Range<i32>, b: &Range<i32>) -> bool {
     a.start < b.end && b.start < a.end
 }
 
