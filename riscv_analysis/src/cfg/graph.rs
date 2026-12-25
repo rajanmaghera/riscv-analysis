@@ -141,6 +141,7 @@ impl Cfg {
         external_functions: &Option<HashSet<(LabelStringToken, RegisterSet, RegisterSet)>>,
         program_entry: &ProgramEntryType,
     ) -> Result<Cfg, Box<CfgError>> {
+        let program_entry = parser_output.resolve_program_entry(program_entry);
         let mut labels = HashMap::new();
         let mut nodes = Vec::new();
 

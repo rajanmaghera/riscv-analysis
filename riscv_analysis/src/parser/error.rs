@@ -7,7 +7,7 @@ use crate::{
     reader::FileReaderError,
 };
 
-use super::{LabelString, RVToken, StringLexError, StringLexErrorType, With};
+use super::{LabelString, LabelStringToken, RVToken, StringLexError, StringLexErrorType, With};
 
 #[derive(Debug, Clone)]
 /// Lexer error
@@ -27,6 +27,8 @@ pub enum LexError {
     UnexpectedError(Box<RVToken>),
     UnknownDirective(Box<RVToken>),
     UnsupportedDirective(Box<RVToken>),
+    /// A comment that marks the next label as the program entry.
+    EntryPoint(Box<RVToken>),
     InvalidString(Box<RVToken>, Box<StringLexError>),
     IncludeFile(Box<With<String>>),
     GlobalDef(Box<With<LabelString>>),
@@ -45,6 +47,10 @@ pub enum ParseError {
     UnexpectedError(Box<RVToken>),
     UnknownDirective(Box<RVToken>),
     CyclicDependency(Box<RVToken>),
+    /// An entry point annotation that is not followed by a label.
+    EntryPointWithoutLabel(Box<RVToken>),
+    /// An entry point annotation after another one, which marked this label.
+    MultipleEntryPoints(Box<RVToken>, LabelStringToken),
     FileNotFound(With<String>),
     IOError(With<String>, String),
     InvalidString(Box<RVToken>, Box<StringLexError>),
@@ -86,6 +92,10 @@ impl Display for ParseError {
             ParseError::UnexpectedError(_) => write!(f, "Unexpected error"),
             ParseError::UnknownDirective(_) => write!(f, "Unknown directive"),
             ParseError::CyclicDependency(_) => write!(f, "Cyclic dependency"),
+            ParseError::EntryPointWithoutLabel(_) => {
+                write!(f, "Entry point annotation without a label")
+            }
+            ParseError::MultipleEntryPoints(..) => write!(f, "Multiple entry point annotations"),
             ParseError::FileNotFound(file) => write!(f, "File not found: {file}"),
             ParseError::IOError(file, err) => write!(f, "IO Error: {file} ({err})"),
             ParseError::InvalidString(_info, _kind) => {
@@ -137,6 +147,14 @@ impl DiagnosticMessage for ParseError {
                 This is likely due to a file importing itself or a file importing a file that imports it.\
                 Please remove the cyclic dependency to fix this error.
             ".to_string(),
+            ParseError::EntryPointWithoutLabel(_) => "This annotation marks the next label as the \
+                program entry point, but it is not followed by a label.\n\n\
+                Only blank lines and other comments may be between the annotation and the label."
+                .to_string(),
+            ParseError::MultipleEntryPoints(_, label) => format!(
+                "The label {label} is already marked as the program entry point.\n\n\
+                A program can only have one entry point, so this annotation is ignored."
+            ),
             ParseError::FileNotFound(file) => format!("File not found: {file}"),
             ParseError::IOError(file, err) => format!("IO Error: {file} ({err})"),
             ParseError::InvalidString(_, e) => {
@@ -181,6 +199,8 @@ impl DiagnosticLocation for ParseError {
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
             | ParseError::InvalidString(info, _)
+            | ParseError::EntryPointWithoutLabel(info)
+            | ParseError::MultipleEntryPoints(info, _)
             | ParseError::CyclicDependency(info) => info.raw_text(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.raw_text(),
         }
@@ -194,6 +214,8 @@ impl DiagnosticLocation for ParseError {
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
             | ParseError::InvalidString(info, _)
+            | ParseError::EntryPointWithoutLabel(info)
+            | ParseError::MultipleEntryPoints(info, _)
             | ParseError::CyclicDependency(info) => info.file(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.file(),
         }
@@ -207,6 +229,8 @@ impl DiagnosticLocation for ParseError {
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
             | ParseError::InvalidString(info, _)
+            | ParseError::EntryPointWithoutLabel(info)
+            | ParseError::MultipleEntryPoints(info, _)
             | ParseError::CyclicDependency(info) => info.range(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.range(),
         }
@@ -222,6 +246,8 @@ impl From<&ParseError> for SeverityLevel {
             | ParseError::UnexpectedError(_)
             | ParseError::UnknownDirective(_)
             | ParseError::CyclicDependency(_)
+            | ParseError::EntryPointWithoutLabel(_)
+            | ParseError::MultipleEntryPoints(..)
             | ParseError::FileNotFound(_)
             | ParseError::InvalidString(..)
             | ParseError::IOError(_, _) => SeverityLevel::Error,
