@@ -20,6 +20,24 @@
     },
     {
       "file": "sample/caller-frame-write.s",
+      "title": "Stack access is misaligned",
+      "description": "This accesses 4 bytes at offset -2 from sp's value at the start of the function, which is not aligned to the size of the access.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 27,
+          "column": 4,
+          "raw": 518
+        },
+        "end": {
+          "line": 27,
+          "column": 19,
+          "raw": 533
+        }
+      }
+    },
+    {
+      "file": "sample/caller-frame-write.s",
       "title": "Write into the caller's stack frame",
       "description": "This store writes at offset -2 from sp's value at the start of the function, which is in the caller's stack frame. Allocate a frame first, for example with addi sp, sp, -16.",
       "level": "Error",

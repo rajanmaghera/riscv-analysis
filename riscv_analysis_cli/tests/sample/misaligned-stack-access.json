@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/misaligned-stack-access.s",
+      "title": "Stack access is misaligned",
+      "description": "This accesses 4 bytes at offset -14 from sp's value at the start of the function, which is not aligned to the size of the access.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 11,
+          "column": 4,
+          "raw": 133
+        },
+        "end": {
+          "line": 11,
+          "column": 18,
+          "raw": 147
+        }
+      }
+    }
+  ]
+}

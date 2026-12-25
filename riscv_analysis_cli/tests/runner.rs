@@ -215,6 +215,13 @@ fn byte_and_half_stores_at_unaligned_offsets() {
 }
 
 #[test]
+fn misaligned_stack_access_is_reported() {
+    let asm = PathBuf::from("./sample/misaligned-stack-access.s");
+    let out = PathBuf::from("./sample/misaligned-stack-access.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn byte_store_over_saved_ra_invalidates_it() {
     let asm = PathBuf::from("./sample/byte-store-over-saved-ra.s");
     let out = PathBuf::from("./sample/byte-store-over-saved-ra.json");
@@ -423,7 +430,7 @@ fn sp_not_restored_points_at_the_adjustment() {
 #[test]
 fn ra_saved_at_unaligned_offset_is_restored() {
     // ra is saved and reloaded at the same unaligned offset above sp,
-    // across a call: it is restored, so only s0 is reported.
+    // across a call: it is restored, so only s0 is reported as not restored.
     let asm = PathBuf::from("./sample/unaligned-frame-restore.s");
     let out = PathBuf::from("./sample/unaligned-frame-restore.json");
     run_test(asm, out);
