@@ -10,6 +10,7 @@ import {
 	ProposedFeatures,
 	InitializeParams,
 	DidChangeConfigurationNotification,
+	Hover,
 	CompletionItem,
 	CompletionItemKind,
 	TextDocumentPositionParams,
@@ -64,7 +65,8 @@ connection.onInitialize((params: InitializeParams) => {
 			// Tell the client that this server supports code completion.
 			completionProvider: {
 				resolveProvider: true
-			}
+			},
+			hoverProvider: true
 		}
 	};
 	if (hasWorkspaceFolderCapability) {
@@ -285,6 +287,17 @@ async function validateAllTextDocuments(): Promise<void> {
 // 	// Monitored files have change in VSCode
 // 	connection.console.log('We received an file change event');
 // });
+
+connection.onHover(async ({ textDocument, position }: TextDocumentPositionParams): Promise<Hover | null> => {
+	const docs = documents.all().map(doc => ({ uri: doc.uri, text: doc.getText() }));
+	const mm = await rust;
+	try {
+		return (mm.riscv_get_hover(docs, textDocument.uri, position) as Hover | undefined) ?? null;
+	} catch {
+		connection.console.log("Server error");
+		return null;
+	}
+});
 
 connection.onCompletion(async (textDocumentPosition: TextDocumentPositionParams): Promise<CompletionItem[]> => {
 	const items = await getAllCompletions();

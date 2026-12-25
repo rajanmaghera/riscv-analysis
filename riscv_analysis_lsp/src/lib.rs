@@ -1,9 +1,9 @@
 mod lsp;
 use lsp::{
-    resolve_include, same_uri, LSPDiag, LSPFileReader, LSPRVDiagnostic, LSPRVSingleDiagnostic,
-    RVCompletionItem,
+    hover, resolve_include, same_uri, LSPDiag, LSPFileReader, LSPRVDiagnostic,
+    LSPRVSingleDiagnostic, RVCompletionItem,
 };
-use lsp_types::Diagnostic;
+use lsp_types::{Diagnostic, Position};
 use riscv_analysis::parser::{CanGetURIString, ProgramEntryType, RVDocument, RVFileParser};
 use riscv_analysis::reader::FileReader;
 use serde_wasm_bindgen::to_value;
@@ -41,13 +41,8 @@ where
 pub fn riscv_get_diagnostics(docs: JsValue) -> Result<JsValue, JsError> {
     let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs)?;
 
-    let imported = imported_files(&docs);
-    let root_docs = docs
-        .iter()
-        .filter(|doc| !imported.iter().any(|uri| same_uri(uri, &doc.uri)));
-
     let mut errs = Vec::new();
-    for doc in root_docs {
+    for doc in root_docs(&docs) {
         let mut parser = RVFileParser::new(LSPFileReader::new(docs.clone()));
         let items = parser
             .run(&doc.uri, &ProgramEntryType::FirstInstruction)
@@ -61,6 +56,20 @@ pub fn riscv_get_diagnostics(docs: JsValue) -> Result<JsValue, JsError> {
         .collect::<Vec<_>>();
 
     Ok(to_value(&errs)?)
+}
+
+#[wasm_bindgen]
+pub fn riscv_get_hover(docs: JsValue, uri: &str, position: JsValue) -> Result<JsValue, JsError> {
+    let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs)?;
+    let position: Position = serde_wasm_bindgen::from_value(position)?;
+    Ok(to_value(&hover(&docs, root_docs(&docs), uri, position))?)
+}
+
+fn root_docs(docs: &[RVDocument]) -> Vec<&RVDocument> {
+    let imported = imported_files(docs);
+    docs.iter()
+        .filter(|doc| !imported.iter().any(|uri| same_uri(uri, &doc.uri)))
+        .collect()
 }
 
 fn imported_files(docs: &[RVDocument]) -> HashSet<String> {
