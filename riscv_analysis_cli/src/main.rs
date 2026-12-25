@@ -865,33 +865,44 @@ fn write_functions(
     }
 }
 
+#[cfg(feature = "analysis_debugger")]
+fn run_debug_parse(debug: &DebugParse) -> i32 {
+    let mut parser = RVFileParser::new(IOFileReader::new());
+    let Some(path) = debug.input.to_str() else {
+        eprintln!(
+            "rva debug_parse: {} is not a UTF-8 path",
+            debug.input.display()
+        );
+        return 1;
+    };
+    let parsed = match parser.parse_from_file(path, true) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            eprintln!("rva debug_parse: unable to read {path}: {err}");
+            return 1;
+        }
+    };
+    for err in parsed.errors {
+        println!(
+            "({}, {}): {}",
+            parser
+                .reader
+                .get_filename(err.file())
+                .unwrap_or("unknown".to_owned()),
+            err.range(),
+            err
+        );
+    }
+    0
+}
+
 fn main() {
     let args = Cli::parse();
     match args.command {
         Commands::Fix(fix) => std::process::exit(run_fix(&fix)),
         Commands::Lint(lint) => std::process::exit(run_lint(&lint)),
         #[cfg(feature = "analysis_debugger")]
-        Commands::DebugParse(debu) => {
-            let reader = IOFileReader::new();
-            let mut parser = RVFileParser::new(reader);
-            let parsed = parser.parse_from_file(
-                debu.input
-                    .to_str()
-                    .expect("unable to convert path to string"),
-                true,
-            );
-            for err in parsed.1 {
-                println!(
-                    "({}, {}): {}",
-                    parser
-                        .reader
-                        .get_filename(err.file())
-                        .unwrap_or("unknown".to_owned()),
-                    err.range(),
-                    err
-                );
-            }
-        }
+        Commands::DebugParse(debug) => std::process::exit(run_debug_parse(&debug)),
     }
 }
 

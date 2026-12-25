@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v2
       - name: Check
         run: cargo check --verbose
+      - name: Check with all features
+        run: cargo check --workspace --all-features --verbose
 
   clippy_check:
     name: Clippy Check
