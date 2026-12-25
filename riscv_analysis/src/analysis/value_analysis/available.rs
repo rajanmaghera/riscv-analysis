@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use super::call_returns::CallReturns;
 use super::worklist::Worklist;
 use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{symbolically_execute, LocValueMap, Location, MemoryRangeMap, Value};
@@ -56,6 +57,7 @@ impl GenerationPass for AvailableValuePass {
 
     fn run(FunctionsMarked(mut cfg): FunctionsMarked) -> Result<ValuesAnalysed, Box<CfgError>> {
         let func_entry_map = get_join_elements_for_function_entry_instructions();
+        let mut call_returns = CallReturns::new(&cfg);
         let mut worklist = Worklist::new(&cfg);
         loop {
             let mut nodes_to_promote = Vec::new();
@@ -107,6 +109,11 @@ impl GenerationPass for AvailableValuePass {
                         }
                         _ => {}
                     }
+                    if let Some(name) = node.calls_to() {
+                        for (reg, value) in call_returns.known_after_call(&cfg, &name) {
+                            val_out.insert(&Location::Register(reg), value);
+                        }
+                    }
                 }
 
                 if node.is_ecall() {
@@ -123,16 +130,20 @@ impl GenerationPass for AvailableValuePass {
 
                 if node.set_real_val_in(val_in) | node.set_real_val_out(val_out) {
                     worklist.extend(cfg.get_nexts(&node));
+                    worklist.extend(&call_returns.update_after(&cfg, &node));
                 }
             }
             nodes_to_promote.retain(|node| cfg.promote_provisional_nexts_to_real(node));
-            if nodes_to_promote.is_empty() {
+            if !nodes_to_promote.is_empty() {
+                FunctionMarkupPass::mark_functions(&mut cfg);
+                call_returns.collect_exits(&cfg);
+                for node in &nodes_to_promote {
+                    worklist.extend(cfg.get_nexts(node));
+                }
+            } else if !call_returns.give_up_on_undefined() {
                 break;
             }
-            FunctionMarkupPass::mark_functions(&mut cfg);
-            for node in &nodes_to_promote {
-                worklist.extend(cfg.get_nexts(node));
-            }
+            worklist.extend(&call_returns.update_all(&cfg));
         }
         FunctionMarkupPass::update_exits(&cfg);
         Ok(ValuesAnalysed(cfg))

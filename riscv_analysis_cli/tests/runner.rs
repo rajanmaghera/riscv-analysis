@@ -142,6 +142,13 @@ fn function_before_print_ecall_is_marked_once() {
 }
 
 #[test]
+fn constant_returned_by_function_is_known_to_the_caller() {
+    let asm = PathBuf::from("./sample/constant-return-value.s");
+    let out = PathBuf::from("./sample/constant-return-value.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn return_through_copy_of_ra_checks_callee_saved_registers() {
     // `jr t0` with t0 = entry ra returns to the caller, so s0 must be restored.
     let asm = PathBuf::from("./sample/return-via-copy-of-ra-s0-not-restored.s");

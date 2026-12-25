@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/constant-return-value.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 12,
+          "raw": 171
+        },
+        "end": {
+          "line": 9,
+          "column": 14,
+          "raw": 173
+        }
+      }
+    },
+    {
+      "file": "sample/constant-return-value.s",
+      "title": "Unknown ecall",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 4,
+          "raw": 182
+        },
+        "end": {
+          "line": 10,
+          "column": 9,
+          "raw": 187
+        }
+      }
+    }
+  ]
+}
