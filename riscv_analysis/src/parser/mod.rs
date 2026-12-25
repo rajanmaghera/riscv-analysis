@@ -12,6 +12,8 @@ pub use lexer::*;
 
 mod parsing;
 pub use parsing::*;
+#[cfg(test)]
+mod parsing_test;
 
 mod register;
 pub use register::*;
