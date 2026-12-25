@@ -67,21 +67,25 @@ impl MathOp {
             MathOp::Add => x.wrapping_add(y),
             MathOp::And => x & y,
             MathOp::Or => x | y,
-            MathOp::Sll => x << y,
+            MathOp::Sll => x.wrapping_shl(y as u32),
             MathOp::Slt => i32::from(x < y),
             MathOp::Sltu => i32::from((x as u32) < (y as u32)),
-            MathOp::Sra => x >> y,
+            MathOp::Sra => x.wrapping_shr(y as u32),
             #[allow(clippy::cast_possible_wrap)]
-            MathOp::Srl => (x as u32 >> y) as i32,
-            MathOp::Sub => x - y,
+            MathOp::Srl => (x as u32).wrapping_shr(y as u32) as i32,
+            MathOp::Sub => x.wrapping_sub(y),
             MathOp::Xor => x ^ y,
             MathOp::Mul => x.wrapping_mul(y),
-            MathOp::Mulh | MathOp::Mulhsu => {
+            MathOp::Mulh => {
                 let (x, y) = (i64::from(x), i64::from(y));
                 ((x * y) >> 32) as i32
             }
+            MathOp::Mulhsu => {
+                let (x, y) = (i64::from(x), i64::from(y as u32));
+                ((x * y) >> 32) as i32
+            }
             MathOp::Mulhu => {
-                let (x, y) = (x as u64, y as u64);
+                let (x, y) = (u64::from(x as u32), u64::from(y as u32));
                 ((x * y) >> 32) as i32
             }
             // NOTE: The RISC-V spec doesn't trap for integer division by zero,
@@ -92,7 +96,7 @@ impl MathOp {
             // - remu: x
             MathOp::Div => match y {
                 0 => -1,
-                _ => x / y,
+                _ => x.wrapping_div(y),
             },
             MathOp::Divu => match y {
                 0 => -1,
@@ -101,7 +105,7 @@ impl MathOp {
             },
             MathOp::Rem => match y {
                 0 => x,
-                _ => x % y,
+                _ => x.wrapping_rem(y),
             },
             MathOp::Remu => match y {
                 0 => x,
@@ -130,5 +134,33 @@ mod test {
         assert_eq!(MathOp::Divu.operate(12_345_678, 0), -1);
         assert_eq!(MathOp::Rem.operate(12_345_678, 0), 12_345_678);
         assert_eq!(MathOp::Remu.operate(12_345_678, 0), 12_345_678);
+    }
+
+    #[test]
+    fn shifts_use_the_low_five_bits_of_the_amount() {
+        assert_eq!(MathOp::Sll.operate(1, 33), 2);
+        assert_eq!(MathOp::Sll.operate(1, -1), i32::MIN);
+        assert_eq!(MathOp::Sra.operate(-8, 33), -4);
+        assert_eq!(MathOp::Srl.operate(-1, -1), 1);
+    }
+
+    #[test]
+    fn overflow_wraps() {
+        assert_eq!(MathOp::Add.operate(i32::MAX, 1), i32::MIN);
+        assert_eq!(MathOp::Sub.operate(i32::MIN, 1), i32::MAX);
+        assert_eq!(MathOp::Mul.operate(i32::MIN, -1), i32::MIN);
+        assert_eq!(MathOp::Div.operate(i32::MIN, -1), i32::MIN);
+        assert_eq!(MathOp::Rem.operate(i32::MIN, -1), 0);
+    }
+
+    #[test]
+    fn upper_multiply_uses_the_sign_of_each_operand() {
+        assert_eq!(MathOp::Mulh.operate(-1, -1), 0);
+        assert_eq!(MathOp::Mulh.operate(i32::MIN, i32::MIN), 0x4000_0000);
+        assert_eq!(MathOp::Mulhsu.operate(2, -1), 1);
+        assert_eq!(MathOp::Mulhsu.operate(-1, -1), -1);
+        assert_eq!(MathOp::Mulhsu.operate(i32::MIN, -1), i32::MIN);
+        assert_eq!(MathOp::Mulhu.operate(-1, -1), -2);
+        assert_eq!(MathOp::Mulhu.operate(2, -1), 1);
     }
 }
