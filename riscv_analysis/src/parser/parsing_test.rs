@@ -65,7 +65,7 @@ const FLOAT_THREE_SOURCES: [&str; 8] = [
     "fmadd.s", "fmadd.d", "fmsub.s", "fmsub.d", "fnmadd.s", "fnmadd.d", "fnmsub.s", "fnmsub.d",
 ];
 
-const FIXED: [(&str, &[&str]); 49] = [
+const FIXED: [(&str, &[&str]); 53] = [
     ("nop", &["IArith addi rd=zero rs1=zero imm=0"]),
     ("ret", &["JumpLinkR jalr rd=zero rs1=ra imm=0"]),
     ("mv a0, a1", &["Arith add rd=a0 rs1=a1 rs2=zero"]),
@@ -119,22 +119,15 @@ const FIXED: [(&str, &[&str]); 49] = [
     ("csrc a0, 0x003", &["Csr csrrc rd=zero csr=3 rs1=a0"]),
     ("csrs a0, 0x003", &["Csr csrrs rd=zero csr=3 rs1=a0"]),
     ("csrw a0, 0x003", &["Csr csrrw rd=zero csr=3 rs1=a0"]),
+    ("csrc 0x003, a0", &["Csr csrrc rd=zero csr=3 rs1=a0"]),
+    ("csrs 0x003, a0", &["Csr csrrs rd=zero csr=3 rs1=a0"]),
+    ("csrw 0x003, a0", &["Csr csrrw rd=zero csr=3 rs1=a0"]),
     ("csrci 0x003, 5", &["CsrI csrrci rd=zero csr=3 imm=5"]),
     ("csrsi 0x003, 5", &["CsrI csrrsi rd=zero csr=3 imm=5"]),
     ("csrwi 0x003, 5", &["CsrI csrrwi rd=zero csr=3 imm=5"]),
     ("fence", &["error: Unsupported operation"]),
+    ("fence.i", &["error: Unsupported operation"]),
     ("fencei", &["error: Unsupported operation"]),
-];
-
-const WRONG_NODE: [(&str, &[&str]); 2] = [
-    (
-        "csrw 0x003, a0",
-        &["error: Expected REGISTER, found SYMBOL(0x003)"],
-    ),
-    (
-        "fence.i",
-        &["error: Expected INSTRUCTION or DIRECTIVE, found SYMBOL(fence.i)"],
-    ),
 ];
 
 struct Case {
@@ -410,7 +403,6 @@ fn every_form_parses_to_its_nodes() {
 fn every_mnemonic_is_covered() {
     let covered: HashSet<String> = cases()
         .iter()
-        .chain(&fixed_cases(&WRONG_NODE))
         .map(|case| case.mnemonic().to_string())
         .collect();
     for inst in RVInst::all().into_iter().chain([RVInst::Sgt, RVInst::Tail]) {
@@ -455,14 +447,6 @@ fn next_line_is_parsed_after_every_form() {
         let nodes = parse(&format!("{text}\nadd t0, t1, t2\n"));
         assert!(nodes.contains(&next), "{text}");
         assert_eq!(nodes.len(), case.expected.len() + 1, "{text}");
-    }
-}
-
-#[test]
-fn wrong_today_nodes() {
-    for case in fixed_cases(&WRONG_NODE) {
-        let text = &case.text;
-        assert_eq!(parse(&format!("{text}\n")), case.expected, "{text}");
     }
 }
 
