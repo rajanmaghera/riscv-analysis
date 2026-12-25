@@ -65,13 +65,14 @@ const FLOAT_THREE_SOURCES: [&str; 8] = [
     "fmadd.s", "fmadd.d", "fmsub.s", "fmsub.d", "fnmadd.s", "fnmadd.d", "fnmsub.s", "fnmsub.d",
 ];
 
-const FIXED: [(&str, &[&str]); 43] = [
+const FIXED: [(&str, &[&str]); 46] = [
     ("nop", &["IArith addi rd=zero rs1=zero imm=0"]),
     ("ret", &["JumpLinkR jalr rd=zero rs1=ra imm=0"]),
     ("mv a0, a1", &["Arith add rd=a0 rs1=a1 rs2=zero"]),
     ("neg a0, a1", &["Arith sub rd=a0 rs1=zero rs2=a1"]),
     ("not a0, a1", &["IArith xori rd=a0 rs1=a1 imm=-1"]),
     ("seqz a0, a1", &["IArith sltiu rd=a0 rs1=a1 imm=1"]),
+    ("snez a0, a1", &["Arith sltu rd=a0 rs1=zero rs2=a1"]),
     ("sltz a0, a1", &["Arith slt rd=a0 rs1=a1 rs2=zero"]),
     ("sgtz a0, a1", &["Arith slt rd=a0 rs1=zero rs2=a1"]),
     ("sgt a0, a1, a2", &["Arith slt rd=a0 rs1=a2 rs2=a1"]),
@@ -105,6 +106,8 @@ const FIXED: [(&str, &[&str]); 43] = [
     ("bnez a0, sym", &["Branch bne rs1=a0 rs2=zero name=sym"]),
     ("bltz a0, sym", &["Branch blt rs1=a0 rs2=zero name=sym"]),
     ("bgez a0, sym", &["Branch bge rs1=a0 rs2=zero name=sym"]),
+    ("bgtz a0, sym", &["Branch blt rs1=zero rs2=a0 name=sym"]),
+    ("blez a0, sym", &["Branch bge rs1=zero rs2=a0 name=sym"]),
     ("bgt a0, a1, sym", &["Branch blt rs1=a1 rs2=a0 name=sym"]),
     ("ble a0, a1, sym", &["Branch bge rs1=a1 rs2=a0 name=sym"]),
     ("bgtu a0, a1, sym", &["Branch bltu rs1=a1 rs2=a0 name=sym"]),
@@ -120,10 +123,7 @@ const FIXED: [(&str, &[&str]); 43] = [
     ("fencei", &["error: Unsupported operation"]),
 ];
 
-const WRONG_NODE: [(&str, &[&str]); 5] = [
-    ("snez a0, a1", &["IArith sltiu rd=a0 rs1=a1 imm=0"]),
-    ("bgtz a0, sym", &["Branch blt rs1=a0 rs2=zero name=sym"]),
-    ("blez a0, sym", &["Branch bge rs1=a0 rs2=zero name=sym"]),
+const WRONG_NODE: [(&str, &[&str]); 2] = [
     (
         "csrw 0x003, a0",
         &["error: Expected REGISTER, found SYMBOL(0x003)"],
