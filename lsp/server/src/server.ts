@@ -4,6 +4,9 @@
  * ------------------------------------------------------------------------------------------ */
 import {
 	createConnection,
+	CodeAction,
+	CodeActionKind,
+	CodeActionParams,
 	TextDocuments,
 	Diagnostic,
 	DiagnosticSeverity,
@@ -61,6 +64,9 @@ connection.onInitialize((params: InitializeParams) => {
 	const result: InitializeResult = {
 		capabilities: {
 			textDocumentSync: TextDocumentSyncKind.Incremental,
+			codeActionProvider: {
+				codeActionKinds: [CodeActionKind.QuickFix]
+			},
 			// Tell the client that this server supports code completion.
 			completionProvider: {
 				resolveProvider: true
@@ -293,6 +299,20 @@ connection.onCompletion(async (textDocumentPosition: TextDocumentPositionParams)
 
 connection.onCompletionResolve((item: CompletionItem): CompletionItem => {
 	return item;
+});
+
+connection.onCodeAction(async ({ textDocument, range, context }: CodeActionParams): Promise<CodeAction[]> => {
+	if (context.only && !context.only.some(kind => kind === CodeActionKind.Empty || kind === CodeActionKind.QuickFix)) {
+		return [];
+	}
+	const docs = documents.all().map(doc => ({ uri: doc.uri, text: doc.getText() }));
+	const mm = await rust;
+	try {
+		return mm.riscv_get_code_actions(docs, textDocument.uri, range) as CodeAction[];
+	} catch {
+		connection.console.log("Server error");
+		return [];
+	}
 });
 
 // // This handler provides the initial list of the completion items.

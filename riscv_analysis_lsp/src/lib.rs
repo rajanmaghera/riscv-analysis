@@ -6,7 +6,8 @@ use lsp::{
 use lsp_types::Diagnostic;
 use riscv_analysis::parser::{CanGetURIString, ProgramEntryType, RVDocument, RVFileParser};
 use riscv_analysis::reader::FileReader;
-use serde_wasm_bindgen::to_value;
+use serde::Serialize;
+use serde_wasm_bindgen::{to_value, Serializer};
 use std::collections::{HashMap, HashSet};
 use wasm_bindgen::prelude::*;
 
@@ -35,6 +36,34 @@ where
             HashSet::new()
         }
     }
+}
+
+/// The code actions for the lines of `range` in the document `uri`.
+#[wasm_bindgen]
+pub fn riscv_get_code_actions(
+    docs: JsValue,
+    uri: &str,
+    range: JsValue,
+) -> Result<JsValue, JsError> {
+    let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs)?;
+    let range: lsp_types::Range = serde_wasm_bindgen::from_value(range)?;
+
+    let imported = imported_files(&docs);
+    let mut actions = Vec::new();
+    for root in &docs {
+        if imported.iter().any(|include| same_uri(include, &root.uri)) {
+            continue;
+        }
+        let reader = LSPFileReader::new(docs.clone());
+        let found = lsp::stack_fix_actions(reader, &root.uri, uri, range)
+            .map_err(|err| JsError::new(&format!("unable to read {}: {err}", root.uri)))?;
+        for action in found {
+            if !actions.contains(&action) {
+                actions.push(action);
+            }
+        }
+    }
+    Ok(actions.serialize(&Serializer::json_compatible())?)
 }
 
 #[wasm_bindgen]
