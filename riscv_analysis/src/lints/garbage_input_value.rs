@@ -6,7 +6,6 @@ use crate::{
     passes::{DiagnosticManager, LintError, LintPass},
 };
 
-// TODO deprecate
 /// Reports registers read before they are written: at the start of a
 /// function, those that are not its arguments or callee-saved registers, and
 /// at the start of the program, those not set up before it starts.
