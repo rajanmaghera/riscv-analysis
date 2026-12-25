@@ -4,6 +4,7 @@ mod location_value_map;
 mod memory_range_map;
 mod symbolic_execution;
 mod value;
+mod worklist;
 
 pub use location::*;
 pub use location_value_map::*;

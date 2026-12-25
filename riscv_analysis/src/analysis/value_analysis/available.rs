@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use super::worklist::Worklist;
 use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{symbolically_execute, LocValueMap, Location, MemoryRangeMap, Value};
 use crate::cfg::CfgNode;
@@ -45,11 +46,10 @@ impl GenerationPass for AvailableValuePass {
 
     fn run(FunctionsMarked(mut cfg): FunctionsMarked) -> Result<ValuesAnalysed, Box<CfgError>> {
         let func_entry_map = get_join_elements_for_function_entry_instructions();
-        let mut changed = true;
-        while changed {
-            changed = false;
+        let mut worklist = Worklist::new(&cfg);
+        loop {
             let mut nodes_to_promote = Vec::new();
-            for node in cfg.iter_source() {
+            while let Some(node) = worklist.pop() {
                 let mut val_in = cfg
                     .get_prevs(node.as_ref())
                     .map(|x| x.real_val_out())
@@ -99,16 +99,21 @@ impl GenerationPass for AvailableValuePass {
                     }
                 }
 
-                if node.might_terminate() && will_maybe_not_halt(node, &val_out) {
-                    nodes_to_promote.push(Rc::clone(node));
+                if node.might_terminate() && will_maybe_not_halt(&node, &val_out) {
+                    nodes_to_promote.push(Rc::clone(&node));
                 }
 
-                changed |= node.set_real_val_in(val_in);
-                changed |= node.set_real_val_out(val_out);
+                if node.set_real_val_in(val_in) | node.set_real_val_out(val_out) {
+                    worklist.extend(cfg.get_nexts(&node));
+                }
             }
-            for node in nodes_to_promote {
-                changed |= cfg.promote_provisional_nexts_to_real(&node);
-                FunctionMarkupPass::mark_functions(&mut cfg);
+            nodes_to_promote.retain(|node| cfg.promote_provisional_nexts_to_real(node));
+            if nodes_to_promote.is_empty() {
+                break;
+            }
+            FunctionMarkupPass::mark_functions(&mut cfg);
+            for node in &nodes_to_promote {
+                worklist.extend(cfg.get_nexts(node));
             }
         }
         FunctionMarkupPass::update_exits(&cfg);
