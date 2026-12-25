@@ -243,6 +243,13 @@ fn metadata_directives_are_skipped() {
 }
 
 #[test]
+fn jump_to_data_label_is_reported() {
+    let asm = PathBuf::from("./sample/jump-to-data.s");
+    let out = PathBuf::from("./sample/jump-to-data.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn section_directive_switches_segment_by_name() {
     let asm = PathBuf::from("./sample/section-directive.s");
     let out = PathBuf::from("./sample/section-directive.json");

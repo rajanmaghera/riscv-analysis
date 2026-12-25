@@ -61,6 +61,8 @@ where
 pub struct RVParserOutput {
     pub nodes: Vec<RVInstructionNode>,
     pub all_defined_labels: HashSet<LabelStringToken>,
+    /// The defined labels that are in the data segment.
+    pub data_labels: HashSet<LabelStringToken>,
     pub errors: Vec<ParseError>,
     /// The index in `nodes` of the node that follows each statement in the text
     /// segment that failed to parse.
@@ -135,6 +137,7 @@ impl<T: FileReader> RVFileParser<T> {
     ) -> Result<RVParserOutput, FileReaderError> {
         let mut nodes = Vec::new();
         let mut all_defined_labels = HashSet::new();
+        let mut data_labels = HashSet::new();
         let mut errors = Vec::new();
         let mut unparsed = Vec::new();
         let mut extra_labels = HashSet::new();
@@ -165,6 +168,7 @@ impl<T: FileReader> RVFileParser<T> {
                     LexError::UnexpectedEOF => {
                         if let Some(lex) = self.lexer_stack.pop() {
                             all_defined_labels.extend(lex.all_defined_labels);
+                            data_labels.extend(lex.data_labels);
                         }
                     }
                     LexError::UnexpectedError(x) => {
@@ -211,6 +215,7 @@ impl<T: FileReader> RVFileParser<T> {
         Ok(RVParserOutput {
             nodes,
             all_defined_labels,
+            data_labels,
             errors,
             unparsed,
             extra_labels,
@@ -480,6 +485,7 @@ impl RVParser {
 struct RVParser {
     lexer: RVLexer,
     all_defined_labels: HashSet<LabelStringToken>,
+    data_labels: HashSet<LabelStringToken>,
     raw_token: Option<RawToken>,
     current_segment: Segment,
     previous_segment: Option<Segment>,
@@ -493,6 +499,7 @@ impl RVParser {
         Self {
             lexer,
             all_defined_labels: HashSet::new(),
+            data_labels: HashSet::new(),
             raw_token: None,
             current_segment: Segment::Text,
             previous_segment: None,
@@ -1432,6 +1439,9 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
             TokenType::Label(s) => {
                 let label = With::new(LabelString::new(s), next_node);
                 parser.current_labels.insert(label.clone());
+                if parser.current_segment == Segment::Data {
+                    parser.data_labels.insert(label.clone());
+                }
                 parser.all_defined_labels.insert(label);
                 Err(LexError::IgnoredWithoutWarning)
             }

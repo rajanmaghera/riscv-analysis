@@ -1,6 +1,9 @@
 mod instruction_in_text;
 pub use instruction_in_text::*;
 
+mod jump_to_data;
+pub use jump_to_data::*;
+
 mod overlapping_function;
 pub use overlapping_function::*;
 
