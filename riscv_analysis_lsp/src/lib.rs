@@ -1,7 +1,7 @@
 mod lsp;
 use lsp::{
-    hover, resolve_include, same_uri, LSPDiag, LSPFileReader, LSPRVDiagnostic,
-    LSPRVSingleDiagnostic, RVCompletionItem,
+    completions_at, hover, resolve_include, same_uri, LSPDiag, LSPFileReader, LSPRVDiagnostic,
+    LSPRVSingleDiagnostic,
 };
 use lsp_types::{Diagnostic, Position};
 use riscv_analysis::parser::{CanGetURIString, ProgramEntryType, RVDocument, RVFileParser};
@@ -11,8 +11,16 @@ use std::collections::{HashMap, HashSet};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub fn riscv_get_uncond_completions() -> Result<JsValue, JsError> {
-    Ok(to_value(&RVCompletionItem::get_all())?)
+pub fn riscv_get_completions(
+    docs: JsValue,
+    uri: &str,
+    line: u32,
+    character: u32,
+) -> Result<JsValue, JsError> {
+    let docs: Vec<RVDocument> = serde_wasm_bindgen::from_value(docs)?;
+    let items = completions_at(&docs, uri, Position::new(line, character))
+        .map_err(|err| JsError::new(&format!("unable to complete in {uri}: {err}")))?;
+    Ok(to_value(&items)?)
 }
 
 trait FileReading {

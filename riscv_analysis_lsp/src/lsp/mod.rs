@@ -15,6 +15,9 @@ pub use completion::*;
 mod hover;
 pub use hover::hover;
 mod instruction_names;
+mod label_completion;
+mod position_completion;
+pub use position_completion::completions_at;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

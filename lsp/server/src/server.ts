@@ -170,10 +170,11 @@ documents.onDidClose(change => {
 	validateAllTextDocuments();
 });
 
-async function getAllCompletions(): Promise<CompletionItem[]> {
+async function getCompletions({ textDocument, position }: TextDocumentPositionParams): Promise<CompletionItem[]> {
 	const mm = await rust;
+	const docs = documents.all().map(doc => ({ uri: doc.uri, text: doc.getText() }));
 	try {
-		const result = mm.riscv_get_uncond_completions() as CompletionItem[];
+		const result = mm.riscv_get_completions(docs, textDocument.uri, position.line, position.character) as CompletionItem[];
 		return result;
 	} catch {
 		connection.console.log("Server error");
@@ -300,7 +301,7 @@ connection.onHover(async ({ textDocument, position }: TextDocumentPositionParams
 });
 
 connection.onCompletion(async (textDocumentPosition: TextDocumentPositionParams): Promise<CompletionItem[]> => {
-	const items = await getAllCompletions();
+	const items = await getCompletions(textDocumentPosition);
 	return items;
 });
 
