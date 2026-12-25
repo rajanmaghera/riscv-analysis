@@ -10,6 +10,8 @@ pub use inst::*;
 mod lexer;
 pub use lexer::*;
 
+mod operand;
+
 mod parsing;
 pub use parsing::*;
 #[cfg(test)]

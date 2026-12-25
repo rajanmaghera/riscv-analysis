@@ -240,11 +240,15 @@ impl From<&ParseError> for SeverityLevel {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Item that the parser expected to find
+///
+/// When several items are accepted, they are listed to the user in the order
+/// they are declared here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ExpectedType {
     Register,
-    Imm,
     Label,
+    Imm,
     LParen,
     RParen,
     CsrImm,
