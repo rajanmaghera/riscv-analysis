@@ -220,6 +220,13 @@ fn snez_ecall_number() {
 }
 
 #[test]
+fn label_on_expanded_load() {
+    let asm = PathBuf::from("./sample/label-on-expanded-load.s");
+    let out = PathBuf::from("./sample/label-on-expanded-load.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn float_instructions_affect_integer_registers() {
     let asm = PathBuf::from("./sample/float-instructions.s");
     let out = PathBuf::from("./sample/float-instructions.json");
