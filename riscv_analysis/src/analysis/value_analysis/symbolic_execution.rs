@@ -5,32 +5,24 @@ use crate::parser::{Csr, CsrI, FloatKind, RVInst, RVInstructionNode, StoreType};
 
 fn is_identity_on_right_side(op: &MathOp, y: i32) -> bool {
     match op {
-        MathOp::And if y == i32::MIN => true,
-        MathOp::Or if y == i32::MAX => true,
-        MathOp::Add | MathOp::Sll | MathOp::Sra | MathOp::Srl | MathOp::Sub | MathOp::Xor
-            if y == 0 =>
-        {
-            true
-        }
-        MathOp::Mul
-        | MathOp::Mulh
-        | MathOp::Mulhsu
-        | MathOp::Mulhu
-        | MathOp::Div
-        | MathOp::Divu
-            if y == 1 =>
-        {
-            true
-        }
+        MathOp::And => y == -1,
+        MathOp::Add
+        | MathOp::Sub
+        | MathOp::Or
+        | MathOp::Xor
+        | MathOp::Sll
+        | MathOp::Srl
+        | MathOp::Sra => y == 0,
+        MathOp::Mul | MathOp::Div | MathOp::Divu => y == 1,
         _ => false,
     }
 }
 
 fn is_identity_on_left_side(op: &MathOp, x: i32) -> bool {
     match op {
-        MathOp::Add | MathOp::Sll | MathOp::Sra | MathOp::Srl | MathOp::Xor if x == 0 => true,
-        MathOp::Mul | MathOp::Mulhu | MathOp::Mulh | MathOp::Mulhsu if x == 1 => true,
-        MathOp::And | MathOp::Or if x == i32::MAX => true,
+        MathOp::And => x == -1,
+        MathOp::Add | MathOp::Or | MathOp::Xor => x == 0,
+        MathOp::Mul => x == 1,
         _ => false,
     }
 }
@@ -52,13 +44,14 @@ fn operate_arithmetic_on_value_types(op: &MathOp, a: Value, b: Value) -> Value {
         },
         (Value::InitialStackPointer(x), Value::InitialStackPointer(y)) => match op {
             MathOp::Sub => Value::Const(op.operate(x, y)),
-            MathOp::And | MathOp::Or | MathOp::Xor if x == y => Value::InitialStackPointer(x),
+            MathOp::Xor if x == y => Value::Const(0),
+            MathOp::And | MathOp::Or if x == y => Value::InitialStackPointer(x),
             MathOp::Div | MathOp::Divu if x == y => Value::Const(1),
             _ => Value::Unknown,
         },
         (Value::Initial(rx), Value::Initial(ry)) => match op {
-            MathOp::Sub if rx == ry => Value::Const(0),
-            MathOp::And | MathOp::Or | MathOp::Xor if rx == ry => Value::Initial(rx),
+            MathOp::Sub | MathOp::Xor if rx == ry => Value::Const(0),
+            MathOp::And | MathOp::Or if rx == ry => Value::Initial(rx),
             MathOp::Div | MathOp::Divu if rx == ry => Value::Const(1),
             _ => Value::UnknownConst,
         },
@@ -230,9 +223,25 @@ mod tests {
     use crate::parser::{RVRegister, RVStringParser};
 
     fn execute(text: &str) -> LocValueMap {
+        execute_from(LocValueMap::new(), text)
+    }
+
+    fn execute_from_function_entry(text: &str) -> LocValueMap {
+        let mut map = LocValueMap::new();
+        map.insert(
+            &Location::Register(RVRegister::X8),
+            Value::Initial(RVRegister::X8),
+        );
+        map.insert(
+            &Location::Register(RVRegister::X2),
+            Value::InitialStackPointer(0),
+        );
+        execute_from(map, text)
+    }
+
+    fn execute_from(mut map: LocValueMap, text: &str) -> LocValueMap {
         let parser_output = RVStringParser::parse_from_text(text);
         assert!(parser_output.errors.is_empty());
-        let mut map = LocValueMap::new();
         for node in &parser_output.nodes {
             symbolically_execute(&mut map, node);
         }
@@ -266,6 +275,78 @@ mod tests {
         let map = execute("li a0, 5\nauipc a0, 1\nauipc a1, 0x12345\n");
         for reg in [RVRegister::X10, RVRegister::X11] {
             assert_eq!(map.get(&Location::Register(reg)), Value::UnknownConst);
+        }
+    }
+
+    #[test]
+    fn operations_that_keep_a_register_keep_its_initial_value() {
+        for text in [
+            "li t1, -1\nand s0, s0, t1\n",
+            "li t1, -1\nand s0, t1, s0\n",
+            "or s0, s0, zero\n",
+            "or s0, zero, s0\n",
+            "xor s0, s0, zero\n",
+            "xor s0, zero, s0\n",
+            "add s0, s0, zero\n",
+            "add s0, zero, s0\n",
+            "sub s0, s0, zero\n",
+            "sll s0, s0, zero\n",
+            "srl s0, s0, zero\n",
+            "sra s0, s0, zero\n",
+            "li t1, 1\nmul s0, s0, t1\n",
+            "li t1, 1\nmul s0, t1, s0\n",
+            "li t1, 1\ndiv s0, s0, t1\n",
+            "li t1, 1\ndivu s0, s0, t1\n",
+            "and s0, s0, s0\n",
+            "or s0, s0, s0\n",
+        ] {
+            assert_eq!(
+                execute_from_function_entry(text).get(&Location::Register(RVRegister::X8)),
+                Value::Initial(RVRegister::X8),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn operations_that_change_a_register_lose_its_initial_value() {
+        for text in [
+            "li t1, 0x7fffffff\nand s0, s0, t1\n",
+            "li t1, 0x7fffffff\nand s0, t1, s0\n",
+            "li t1, -2147483648\nand s0, s0, t1\n",
+            "li t1, 0x7fffffff\nor s0, s0, t1\n",
+            "li t1, 0x7fffffff\nor s0, t1, s0\n",
+            "sub s0, zero, s0\n",
+            "sll s0, zero, s0\n",
+            "srl s0, zero, s0\n",
+            "sra s0, zero, s0\n",
+            "li t1, 1\nmulh s0, s0, t1\n",
+            "li t1, 1\nmulh s0, t1, s0\n",
+            "li t1, 1\nmulhu s0, s0, t1\n",
+            "li t1, 1\nmulhu s0, t1, s0\n",
+            "li t1, 1\nmulhsu s0, s0, t1\n",
+            "li t1, 1\nmulhsu s0, t1, s0\n",
+            "li t1, 1\ndiv s0, t1, s0\n",
+        ] {
+            assert_eq!(
+                execute_from_function_entry(text).get(&Location::Register(RVRegister::X8)),
+                Value::UnknownConst,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn xor_of_a_register_with_itself_is_zero() {
+        for (text, register) in [
+            ("xor s0, s0, s0\n", RVRegister::X8),
+            ("xor t0, sp, sp\n", RVRegister::X5),
+        ] {
+            assert_eq!(
+                execute_from_function_entry(text).get(&Location::Register(register)),
+                Value::Const(0),
+                "{text}"
+            );
         }
     }
 
