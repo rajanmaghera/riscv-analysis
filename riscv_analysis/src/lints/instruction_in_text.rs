@@ -4,12 +4,13 @@ use crate::{
     passes::{DiagnosticManager, LintError, LintPass},
 };
 
-/// A lint to ensure that instructions only exist in the text
+/// A lint to ensure that instructions do not appear in the data
 /// segment.
 ///
-/// Instructions will only be assembled if they appear in
-/// the text segment. Instructions in other locations is
-/// behaviour that we do not handle.
+/// An instruction there is most likely missing a `.text` directive
+/// before it. Instructions in a `.section` that is neither text nor
+/// data, such as `.init`, are not reported, since that section may be
+/// executable.
 #[non_exhaustive]
 pub struct InstructionInTextPass;
 impl InstructionInTextPass {
@@ -31,7 +32,7 @@ impl LintPass for InstructionInTextPass {
     }
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         for node in cfg.iter_source() {
-            if node.is_instruction() && node.segment() != Segment::Text {
+            if node.is_instruction() && node.segment() == Segment::Data {
                 errors.push(LintError::InvalidSegment(node.node().clone()));
             }
         }
@@ -65,6 +66,23 @@ mod tests {
         let nodes = parse_text(".text\naddi x1 x0 0");
         let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
         assert_eq!(errors.len(), 0);
+    }
+
+    #[test]
+    fn other_sections_are_allowed() {
+        let nodes = parse_text(
+            ".section .init,\"ax\",@progbits\naddi x1 x0 0\n.section .text.start\naddi x1 x0 0",
+        );
+        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        assert_eq!(errors.len(), 0);
+    }
+
+    #[test]
+    fn data_section_directive_is_reported() {
+        let nodes = parse_text(".section .rodata\naddi x1 x0 0");
+        let errors = InstructionInTextPass::new().run_single_pass_along_nodes(&nodes);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].get_error_code(), "invalid-segment");
     }
 
     #[test]
