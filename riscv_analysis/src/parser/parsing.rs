@@ -296,6 +296,10 @@ impl RVToken {
 }
 
 impl RVParser {
+    fn switch_segment(&mut self, segment: Segment) {
+        self.previous_segment = Some(mem::replace(&mut self.current_segment, segment));
+    }
+
     fn expect_lparen(&mut self) -> Result<(), LexError> {
         self.get_any()?.as_lparen()
     }
@@ -478,6 +482,8 @@ struct RVParser {
     all_defined_labels: HashSet<LabelStringToken>,
     raw_token: Option<RawToken>,
     current_segment: Segment,
+    previous_segment: Option<Segment>,
+    pushed_segments: Vec<(Segment, Option<Segment>)>,
     current_labels: HashSet<LabelStringToken>,
     queue: VecDeque<RVInstructionNode>,
 }
@@ -489,6 +495,8 @@ impl RVParser {
             all_defined_labels: HashSet::new(),
             raw_token: None,
             current_segment: Segment::Text,
+            previous_segment: None,
+            pushed_segments: Vec::new(),
             current_labels: HashSet::new(),
             queue: VecDeque::new(),
         }
@@ -1323,8 +1331,16 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Data => {
-                            parser.current_segment = Segment::Data;
+                            parser.switch_segment(Segment::Data);
                             Err(LexError::IgnoredWithoutWarning)
+                        }
+                        DirectiveToken::Kdata => {
+                            parser.switch_segment(Segment::Data);
+                            Err(LexError::IgnoredLineWithoutWarning)
+                        }
+                        DirectiveToken::Ktext => {
+                            parser.switch_segment(Segment::Text);
+                            Err(LexError::IgnoredLineWithoutWarning)
                         }
                         DirectiveToken::Macro => {
                             skip_until_endmacro(parser)?;
@@ -1334,10 +1350,33 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             Err(LexError::IgnoredWithWarning(Box::new(next_node)))
                         }
                         DirectiveToken::Section => {
-                            parser.current_segment =
-                                segment_for_section(parser.get_string()?.get());
+                            let segment = segment_for_section(parser.get_string()?.get());
+                            parser.switch_segment(segment);
                             // The flags and type that follow the name are skipped.
                             Err(LexError::IgnoredLineWithoutWarning)
+                        }
+                        DirectiveToken::PushSection => {
+                            let segment = segment_for_section(parser.get_string()?.get());
+                            parser
+                                .pushed_segments
+                                .push((parser.current_segment, parser.previous_segment));
+                            parser.switch_segment(segment);
+                            Err(LexError::IgnoredLineWithoutWarning)
+                        }
+                        DirectiveToken::PopSection => {
+                            let Some((current, previous)) = parser.pushed_segments.pop() else {
+                                return Err(LexError::IgnoredWithWarning(Box::new(next_node)));
+                            };
+                            parser.current_segment = current;
+                            parser.previous_segment = previous;
+                            Err(LexError::IgnoredWithoutWarning)
+                        }
+                        DirectiveToken::Previous => {
+                            let Some(previous) = parser.previous_segment else {
+                                return Err(LexError::IgnoredWithWarning(Box::new(next_node)));
+                            };
+                            parser.switch_segment(previous);
+                            Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Zero | DirectiveToken::Quad => {
                             // Data, not code; skip the operands.
@@ -1366,7 +1405,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             Err(LexError::IncludeFile(Box::new(filename)))
                         }
                         DirectiveToken::Text => {
-                            parser.current_segment = Segment::Text;
+                            parser.switch_segment(Segment::Text);
                             Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Type => {
