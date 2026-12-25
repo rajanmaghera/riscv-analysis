@@ -7,7 +7,7 @@ use riscv_analysis::fix::{apply_manipulations, fix_stack};
 use riscv_analysis::passes::{DiagnosticCertainty, DiagnosticItem};
 use riscv_analysis::{parser::RVFileParser, passes::DiagnosticManager};
 use std::collections::HashSet;
-use std::io::Write;
+use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::{collections::HashMap, str::FromStr};
 use uuid::Uuid;
@@ -774,7 +774,7 @@ fn verify(
     }))
 }
 
-fn run_lint(lint: &Lint) -> i32 {
+fn run_lint(lint: &Lint) -> io::Result<i32> {
     let start = std::time::Instant::now();
     let mut timings = if lint.timings {
         PhaseTimings::enabled()
@@ -790,7 +790,7 @@ fn run_lint(lint: &Lint) -> i32 {
         Ok(analysis) => analysis,
         Err(err) => {
             eprintln!("rva lint: {err}");
-            return 2;
+            return Ok(2);
         }
     };
     if let (Some(full_cfg), Some(out)) = (&cfg, &lint.functions_out) {
@@ -799,9 +799,9 @@ fn run_lint(lint: &Lint) -> i32 {
     if let Some(full_cfg) = &cfg {
         if lint.yaml {
             let wrapped = riscv_analysis::cfg::CfgWrapper::from(full_cfg);
-            println!("{}", serde_yaml::to_string(&wrapped).unwrap());
+            writeln!(io::stdout(), "{}", serde_yaml::to_string(&wrapped).unwrap())?;
         } else if lint.debug {
-            println!("{full_cfg}");
+            writeln!(io::stdout(), "{full_cfg}")?;
         }
     }
 
@@ -820,7 +820,7 @@ fn run_lint(lint: &Lint) -> i32 {
 
         if lint.json {
             let mut printer = JSONPrint::new(diags);
-            printer.display_errors(&parser);
+            printer.display_errors(&parser)?;
         } else {
             let mut printer = PrettyPrint::new(
                 diags,
@@ -829,13 +829,26 @@ fn run_lint(lint: &Lint) -> i32 {
                     .compact(lint.compact)
                     .all_files(lint.all_files),
             );
-            printer.display_errors(&parser);
+            printer.display_errors(&parser)?;
             #[cfg(feature = "c229")]
-            println ! ("You are using an alpha version of this software. Please report any bugs to the developers.");
+            writeln!(io::stdout(), "You are using an alpha version of this software. Please report any bugs to the developers.")?;
         }
     }
 
-    0
+    Ok(0)
+}
+
+/// The exit status for `rva lint`, given whether its output could be written. The reader closing
+/// the pipe early, as `head` does, is not an error.
+fn lint_exit_status(result: io::Result<i32>) -> i32 {
+    match result {
+        Ok(status) => status,
+        Err(err) if err.kind() == ErrorKind::BrokenPipe => 0,
+        Err(err) => {
+            eprintln!("rva lint: unable to write output: {err}");
+            2
+        }
+    }
 }
 
 /// Write the function(s) each instruction belongs to, as JSON lines, to `out`.
@@ -869,7 +882,7 @@ fn main() {
     let args = Cli::parse();
     match args.command {
         Commands::Fix(fix) => std::process::exit(run_fix(&fix)),
-        Commands::Lint(lint) => std::process::exit(run_lint(&lint)),
+        Commands::Lint(lint) => std::process::exit(lint_exit_status(run_lint(&lint))),
         #[cfg(feature = "analysis_debugger")]
         Commands::DebugParse(debu) => {
             let reader = IOFileReader::new();
