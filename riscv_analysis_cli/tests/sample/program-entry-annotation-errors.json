@@ -1,0 +1,94 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/program-entry-annotation-errors.s",
+      "title": "Entry point annotation without a label",
+      "description": "This annotation marks the next label as the program entry point, but it is not followed by a label.\n\nOnly blank lines and other comments may be between the annotation and the label.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 0,
+          "column": 0,
+          "raw": 0
+        },
+        "end": {
+          "line": 0,
+          "column": 8,
+          "raw": 8
+        }
+      }
+    },
+    {
+      "file": "sample/program-entry-annotation-errors.s",
+      "title": "Unreachable line of code",
+      "description": "There is no path to this instruction.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 1,
+          "column": 4,
+          "raw": 13
+        },
+        "end": {
+          "line": 1,
+          "column": 18,
+          "raw": 27
+        }
+      }
+    },
+    {
+      "file": "sample/program-entry-annotation-errors.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 1,
+          "column": 9,
+          "raw": 18
+        },
+        "end": {
+          "line": 1,
+          "column": 11,
+          "raw": 20
+        }
+      }
+    },
+    {
+      "file": "sample/program-entry-annotation-errors.s",
+      "title": "Multiple entry point annotations",
+      "description": "The label main is already marked as the program entry point.\n\nA program can only have one entry point, so this annotation is ignored.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 0,
+          "raw": 71
+        },
+        "end": {
+          "line": 8,
+          "column": 8,
+          "raw": 79
+        }
+      }
+    },
+    {
+      "file": "sample/program-entry-annotation-errors.s",
+      "title": "Unreachable line of code",
+      "description": "There is no path to this instruction.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 4,
+          "raw": 91
+        },
+        "end": {
+          "line": 10,
+          "column": 7,
+          "raw": 94
+        }
+      }
+    }
+  ]
+}

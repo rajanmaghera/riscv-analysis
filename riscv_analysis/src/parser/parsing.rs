@@ -25,6 +25,8 @@ use std::str::FromStr;
 
 const UPPER_IMM_SHIFT: i32 = 12;
 
+const ENTRY_POINT_ANNOTATION: &str = "@entry";
+
 #[derive(Deserialize, Clone)]
 pub struct RVDocument {
     pub uri: String,
@@ -42,7 +44,8 @@ pub enum ProgramEntryType {
     /// Look for a label with this name. If it isn't found,
     /// return an error.
     LookForLabel(With<LabelString>),
-    /// Use the first instruction.
+    /// Use the label marked with an `# @entry` comment, or the first
+    /// instruction if there is none.
     FirstInstruction,
     /// Do not have any program entry
     None,
@@ -63,7 +66,23 @@ pub struct RVParserOutput {
     pub all_defined_labels: HashSet<LabelStringToken>,
     pub errors: Vec<ParseError>,
     pub extra_labels: HashSet<LabelStringToken>,
+    /// The label marked as the program entry with an `# @entry` comment.
+    pub entry_label: Option<LabelStringToken>,
     pub include_strings: HashSet<With<String>>,
+}
+
+impl RVParserOutput {
+    /// Where the program starts, given the requested entry. An entry point
+    /// annotation only replaces the default of the first instruction.
+    #[must_use]
+    pub fn resolve_program_entry(&self, requested: &ProgramEntryType) -> ProgramEntryType {
+        match (requested, &self.entry_label) {
+            (ProgramEntryType::FirstInstruction, Some(label)) => {
+                ProgramEntryType::LookForLabel(label.clone())
+            }
+            _ => requested.clone(),
+        }
+    }
 }
 
 impl<T: FileReader> RVFileParser<T> {
@@ -123,6 +142,7 @@ impl<T: FileReader> RVFileParser<T> {
         let mut all_defined_labels = HashSet::new();
         let mut errors = Vec::new();
         let mut extra_labels = HashSet::new();
+        let mut entry_label = None;
         let mut include_strings = HashSet::new();
 
         let (id, source) = self.reader.import_file(base, None)?;
@@ -130,7 +150,7 @@ impl<T: FileReader> RVFileParser<T> {
         self.lexer_stack.push(RVParser::new(lexer));
 
         while let Some(l) = self.lexer() {
-            let node = RVInstructionNode::try_from(l);
+            let node = RVInstructionNode::try_from(&mut *l);
 
             match node {
                 Ok(x) => {
@@ -169,6 +189,9 @@ impl<T: FileReader> RVFileParser<T> {
                     LexError::GlobalDef(label) => {
                         extra_labels.insert(*label);
                     }
+                    LexError::EntryPoint(annotation) => {
+                        errors.extend(l.mark_entry_point(annotation, &mut entry_label));
+                    }
                     LexError::IncludeFile(path) => {
                         include_strings.insert(*path.clone());
                         if !ignore_imports {
@@ -193,6 +216,7 @@ impl<T: FileReader> RVFileParser<T> {
             all_defined_labels,
             errors,
             extra_labels,
+            entry_label,
             include_strings,
         })
     }
@@ -472,6 +496,44 @@ impl RVParser {
             queue: VecDeque::new(),
         }
     }
+
+    /// Mark the label after an entry point annotation as the program entry.
+    /// Returns the error to report if the annotation cannot be used.
+    fn mark_entry_point(
+        &mut self,
+        annotation: Box<RVToken>,
+        entry_label: &mut Option<LabelStringToken>,
+    ) -> Option<ParseError> {
+        let Some(label) = self.peek_label_on_following_lines() else {
+            return Some(ParseError::EntryPointWithoutLabel(annotation));
+        };
+        if let Some(marked) = entry_label {
+            return Some(ParseError::MultipleEntryPoints(annotation, marked.clone()));
+        }
+        *entry_label = Some(label);
+        None
+    }
+
+    /// Get the next label if only newlines and comments come before it. The
+    /// label itself is not consumed, nor is another entry point annotation.
+    fn peek_label_on_following_lines(&mut self) -> Option<LabelStringToken> {
+        loop {
+            let token = self.lexer.peek()?.ok()?;
+            match token.token_type() {
+                TokenType::Label(name) => {
+                    return Some(With::new(LabelString::new(name), token.clone()))
+                }
+                TokenType::Newline => {}
+                TokenType::Comment(text) if !is_entry_point_annotation(text) => {}
+                _ => return None,
+            }
+            self.lexer.next();
+        }
+    }
+}
+
+fn is_entry_point_annotation(comment: &str) -> bool {
+    comment.trim() == ENTRY_POINT_ANNOTATION
 }
 
 impl TryFrom<&mut RVParser> for RVInstructionNode {
@@ -1383,6 +1445,9 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
             | TokenType::PercentHigh
             | TokenType::PercentLow
             | TokenType::Plus(_) => Err(LexError::UnexpectedToken(Box::new(next_node))),
+            TokenType::Comment(text) if is_entry_point_annotation(text) => {
+                Err(LexError::EntryPoint(Box::new(next_node)))
+            }
             TokenType::Comment(_) => Err(LexError::IgnoredWithoutWarning),
         }
     }

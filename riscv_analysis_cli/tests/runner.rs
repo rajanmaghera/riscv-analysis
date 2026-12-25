@@ -310,6 +310,22 @@ fn stack_pointer_is_valid_at_program_entry() {
 }
 
 #[test]
+fn entry_annotation_marks_program_entry() {
+    // f comes first in the file, but the program starts at main: without the
+    // annotation, main would be unreachable.
+    let asm = PathBuf::from("./sample/program-entry-annotation.s");
+    let out = PathBuf::from("./sample/program-entry-annotation.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn misplaced_and_repeated_entry_annotations_are_reported() {
+    let asm = PathBuf::from("./sample/program-entry-annotation-errors.s");
+    let out = PathBuf::from("./sample/program-entry-annotation-errors.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn misaligned_sp_in_program_entry_is_reported() {
     // With sp known at the program entry, sp - 2 at the call is reported
     // as misaligned.

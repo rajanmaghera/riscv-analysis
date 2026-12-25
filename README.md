@@ -39,6 +39,15 @@ To detect all errors present in an assembly file, run the following command:
 rva lint path/to/asm.s
 ```
 
+The program is assumed to start at its first instruction. If it starts somewhere
+else, put an `# @entry` comment before the label it starts at:
+
+``` asm
+# @entry
+main:
+    jal  my_function
+```
+
 ## Reporting an Issue
 
 If you have any issues, please open an issue on the GitHub issues page. Please
