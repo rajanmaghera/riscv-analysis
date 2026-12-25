@@ -725,7 +725,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     With::new(Imm::new(0), next_node.clone()),
                                     raw_token.clone(),
                                     parser.current_segment,
-                                    mem::take(&mut parser.current_labels),
+                                    HashSet::new(),
                                 ));
                                 Ok(RVInstructionNode::new_load_addr(
                                     With::new(PseudoType::La, next_node.clone()),
@@ -788,7 +788,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         With::new(Imm::new(0), next_node.clone()),
                                         raw_token.clone(),
                                         parser.current_segment,
-                                        mem::take(&mut parser.current_labels),
+                                        HashSet::new(),
                                     ));
                                     Ok(RVInstructionNode::new_iarith(
                                         With::new(IArithType::Addi, next_node.clone()),
@@ -821,7 +821,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     With::new(Imm::new(0), next_node.clone()),
                                     raw_token.clone(),
                                     parser.current_segment,
-                                    mem::take(&mut parser.current_labels),
+                                    HashSet::new(),
                                 ));
                                 Ok(RVInstructionNode::new_load_addr(
                                     With::new(PseudoType::La, next_node.clone()),

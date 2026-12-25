@@ -499,10 +499,10 @@ fn wrong_today_jalr_ignores_an_invalid_operand() {
 }
 
 #[test]
-fn wrong_today_labels_go_to_the_last_node_of_an_expansion() {
+fn labels_go_to_the_first_node_of_an_expansion() {
     for text in ["lw a0, sym", "sw a0, sym, t0", "sw a0, 12, t0"] {
         let text = format!("start: {text}\n");
-        assert_eq!(labels(&text), [vec![], vec!["start".to_string()]], "{text}");
+        assert_eq!(labels(&text), [vec!["start".to_string()], vec![]], "{text}");
     }
 }
 
