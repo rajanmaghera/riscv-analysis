@@ -258,7 +258,7 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
         writeln!(entry_text, "{body}:").unwrap();
         for target in internal_jumps {
             manipulations.push(Manipulation::Replace(
-                entry.node().file(),
+                target.file(),
                 target.range(),
                 body.clone(),
             ));

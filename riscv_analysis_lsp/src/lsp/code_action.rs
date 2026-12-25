@@ -300,4 +300,46 @@ f:  addi s0, a0, -1
             [insert(1, 0, SAVE_S0), insert(2, 0, RESTORE_S0)]
         );
     }
+
+    fn assert_edits_both_files(blank_lines: u32) {
+        let lib_uri = "file:///dir/b.s";
+        let main = "main:\n jal f\n li a7, 10\n ecall\nf:\n li s0, 1\n.include \"b.s\"";
+        let lib = format!(
+            "{} addi a0, a0, -1\n mv t1, s0\n bnez a0, f\n ret",
+            "\n".repeat(blank_lines as usize)
+        );
+        let actions = actions_in(&[(MAIN, main), (lib_uri, &lib)], MAIN, 4);
+        assert_eq!(actions.len(), 1);
+        let changes = actions[0].edit.clone().unwrap().changes.unwrap();
+        let jump = blank_lines + 2;
+        assert_eq!(
+            changes,
+            HashMap::from([
+                (
+                    Uri::from_str(MAIN).unwrap(),
+                    vec![insert(5, 0, &format!("{SAVE_S0}f_body:\n"))]
+                ),
+                (
+                    Uri::from_str(lib_uri).unwrap(),
+                    vec![
+                        TextEdit::new(
+                            Range::new(Position::new(jump, 10), Position::new(jump, 11)),
+                            "f_body".to_string()
+                        ),
+                        insert(jump + 1, 0, RESTORE_S0),
+                    ]
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn edits_every_file_a_function_spans() {
+        assert_edits_both_files(0);
+    }
+
+    #[test]
+    fn edits_an_included_file_longer_than_the_one_including_it() {
+        assert_edits_both_files(10);
+    }
 }

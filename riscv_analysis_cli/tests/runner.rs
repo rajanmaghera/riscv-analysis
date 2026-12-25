@@ -540,6 +540,21 @@ fn fix_refuses_when_the_caller_frame_is_accessed() {
     );
 }
 
+#[test]
+fn fix_refuses_when_a_jump_to_the_entry_is_in_an_included_file() {
+    let asm = "./sample/fix-refuse-included-jump.s";
+    let out = rva_bin().arg("fix").arg(asm).output().unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("not fixing countdown: it is not in"),
+        "{stderr}"
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        fs::read_to_string(in_tests_dir(PathBuf::from(asm))).unwrap()
+    );
+}
+
 fn fix_verify(asm: &str) -> (serde_json::Value, std::process::ExitStatus) {
     let output = rva_bin().args(["fix", "--verify", asm]).output().unwrap();
     (
