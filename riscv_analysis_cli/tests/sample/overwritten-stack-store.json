@@ -1,0 +1,92 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/overwritten-stack-store.s",
+      "title": "Stack value is overwritten before it is read",
+      "description": "Every path from this store reaches another store to the same stack location before the value is read, so this store has no effect. Remove it, or check that both stores use the right offset.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 23,
+          "column": 4,
+          "raw": 473
+        },
+        "end": {
+          "line": 23,
+          "column": 18,
+          "raw": 487
+        }
+      },
+      "related": [
+        {
+          "file": "sample/overwritten-stack-store.s",
+          "description": "Overwritten here",
+          "range": {
+            "start": {
+              "line": 25,
+              "column": 4,
+              "raw": 507
+            },
+            "end": {
+              "line": 25,
+              "column": 18,
+              "raw": 521
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/overwritten-stack-store.s",
+      "title": "Stack value is overwritten before it is read",
+      "description": "Every path from this store reaches another store to the same stack location before the value is read, so this store has no effect. Remove it, or check that both stores use the right offset.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 33,
+          "column": 4,
+          "raw": 697
+        },
+        "end": {
+          "line": 33,
+          "column": 18,
+          "raw": 711
+        }
+      },
+      "related": [
+        {
+          "file": "sample/overwritten-stack-store.s",
+          "description": "Overwritten here",
+          "range": {
+            "start": {
+              "line": 36,
+              "column": 4,
+              "raw": 754
+            },
+            "end": {
+              "line": 36,
+              "column": 18,
+              "raw": 768
+            }
+          }
+        },
+        {
+          "file": "sample/overwritten-stack-store.s",
+          "description": "Overwritten here",
+          "range": {
+            "start": {
+              "line": 41,
+              "column": 4,
+              "raw": 836
+            },
+            "end": {
+              "line": 41,
+              "column": 18,
+              "raw": 850
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
