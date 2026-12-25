@@ -1,10 +1,10 @@
-use super::{CfgError, DiagnosticManager, GenerationPass, LintPass};
+use super::{AssertionPass, CfgError, DiagnosticManager, GenerationPass, LintPass};
 use crate::cfg::RegisterSet;
 use crate::parser::{LabelString, ProgramEntryType, RVParserOutput, With};
 use crate::{
     analysis::{AvailableValuePass, LivenessPass},
     cfg::Cfg,
-    gen::{FunctionMarkupPass, NodeDirectionPass},
+    gen::{FunctionAssertionPass, FunctionMarkupPass, NodeDirectionPass},
     lints::{
         CalleeSavedRegisterPass, CallerFrameWritePass, ControlFlowPass, DeadValuePass, EcallPass,
         GarbageInputValuePass, OverlappingFunctionPass, SaveToZeroPass, StackBelowSpPass,
@@ -109,14 +109,18 @@ impl Manager {
         })?;
         let cfg = timings.time("functions", || FunctionMarkupPass::run(cfg))?;
         let cfg = timings.time("values", || AvailableValuePass::run(cfg))?;
-        timings.time("liveness", || {
+        let cfg = timings.time("liveness", || {
             LivenessPass::run(LivenessPass::inject_return_registers_into_function(
                 cfg,
                 external_functions
                     .into_iter()
                     .flat_map(std::iter::IntoIterator::into_iter),
             ))
-        })
+        })?;
+        if cfg!(debug_assertions) {
+            FunctionAssertionPass::run(&cfg);
+        }
+        Ok(cfg)
     }
 
     /// Register many passes with the pass manager.
