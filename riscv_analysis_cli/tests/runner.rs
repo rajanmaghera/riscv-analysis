@@ -100,6 +100,25 @@ fn missing_file_is_an_error_not_a_panic() {
 }
 
 #[test]
+fn closed_output_pipe_is_not_an_error() {
+    for args in [&[][..], &["--json"], &["--yaml"], &["--debug"]] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rva"))
+            .current_dir(TESTS_DIR)
+            .args(["lint", "sample/unused-value.s"])
+            .args(args)
+            .stdout(writer)
+            .stderr(std::process::Stdio::piped())
+            .output()
+            .unwrap();
+
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "", "{args:?}");
+    }
+}
+
+#[test]
 fn sample() {
     let asm = PathBuf::from("./sample/unused-value.s");
     let out = PathBuf::from("./sample/unused-value.json");
