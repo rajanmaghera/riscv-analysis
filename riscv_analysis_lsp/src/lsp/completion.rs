@@ -1,6 +1,8 @@
-use lsp_types::CompletionItem;
+use lsp_types::{CompletionItem, Documentation};
 
 use riscv_analysis::parser::{LabelString, RVInst, RVRegister};
+
+use super::instruction_names::{long_names, syntax};
 
 pub enum RVCompletionItem {
     Inst(RVInst),
@@ -51,9 +53,11 @@ impl From<RVCompletionItem> for CompletionItem {
                 item
             }
             RVCompletionItem::Inst(i) => {
-                let mut item =
-                    CompletionItem::new_simple(i.to_string(), format!("Instruction {i}"));
-                item.kind = Some(lsp_types::CompletionItemKind::FUNCTION);
+                let names = long_names(i);
+                let mut item = CompletionItem::new_simple(i.to_string(), syntax(i));
+                item.kind = Some(lsp_types::CompletionItemKind::KEYWORD);
+                item.documentation = Some(Documentation::String(names.to_string()));
+                item.filter_text = Some(format!("{i} {}", names.replace(',', "")));
                 item
             }
             RVCompletionItem::Label(l) => {
@@ -85,5 +89,25 @@ impl RVCompletionItem {
         let mut items = RVCompletionItem::get_registers();
         items.extend(RVCompletionItem::get_instructions());
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instructions_are_found_by_their_long_names() {
+        let item = CompletionItem::from(RVCompletionItem::from(RVInst::Rem));
+        assert_eq!(item.label, "rem");
+        assert_eq!(item.detail.as_deref(), Some("rem rd, rs1, rs2"));
+        assert_eq!(
+            item.documentation,
+            Some(Documentation::String("remainder, modulus, mod".to_string()))
+        );
+        assert_eq!(
+            item.filter_text.as_deref(),
+            Some("rem remainder modulus mod")
+        );
     }
 }

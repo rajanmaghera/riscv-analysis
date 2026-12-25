@@ -14,6 +14,7 @@ mod completion;
 pub use completion::*;
 mod hover;
 pub use hover::hover;
+mod instruction_names;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
