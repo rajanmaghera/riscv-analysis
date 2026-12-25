@@ -1,5 +1,6 @@
 use crate::parser::RVInst;
 
+#[derive(Clone, Debug)]
 pub enum MathOp {
     Add,
     And,
@@ -119,6 +120,107 @@ impl MathOp {
 #[cfg(test)]
 mod test {
     use super::MathOp;
+    use proptest::prelude::*;
+    use proptest::sample::select;
+
+    fn any_operation() -> impl Strategy<Value = MathOp> {
+        select(vec![
+            MathOp::Add,
+            MathOp::And,
+            MathOp::Or,
+            MathOp::Sll,
+            MathOp::Slt,
+            MathOp::Sltu,
+            MathOp::Sra,
+            MathOp::Srl,
+            MathOp::Sub,
+            MathOp::Xor,
+            MathOp::Mul,
+            MathOp::Mulh,
+            MathOp::Mulhsu,
+            MathOp::Mulhu,
+            MathOp::Div,
+            MathOp::Divu,
+            MathOp::Rem,
+            MathOp::Remu,
+        ])
+    }
+
+    fn operand() -> impl Strategy<Value = i32> {
+        prop_oneof![
+            any::<i32>(),
+            -40..=40,
+            select(vec![
+                i32::MIN,
+                i32::MIN + 1,
+                -1,
+                0,
+                1,
+                i32::MAX - 1,
+                i32::MAX
+            ]),
+        ]
+    }
+
+    fn signed(x: i32) -> i128 {
+        i128::from(x)
+    }
+
+    fn unsigned(x: i32) -> i128 {
+        i128::from(x.cast_unsigned())
+    }
+
+    fn low_word(x: i128) -> i32 {
+        u32::try_from(x & 0xFFFF_FFFF).unwrap().cast_signed()
+    }
+
+    fn high_word(x: i128) -> i32 {
+        low_word(x >> 32)
+    }
+
+    proptest! {
+        #[test]
+        fn every_operation_accepts_every_operand(
+            op in any_operation(), x in operand(), y in operand(),
+        ) {
+            op.operate(x, y);
+        }
+
+        #[test]
+        fn add_sub_and_multiply_match_wider_arithmetic(x in operand(), y in operand()) {
+            prop_assert_eq!(MathOp::Add.operate(x, y), low_word(signed(x) + signed(y)));
+            prop_assert_eq!(MathOp::Sub.operate(x, y), low_word(signed(x) - signed(y)));
+            prop_assert_eq!(MathOp::Mul.operate(x, y), low_word(signed(x) * signed(y)));
+            prop_assert_eq!(MathOp::Mulh.operate(x, y), high_word(signed(x) * signed(y)));
+            prop_assert_eq!(MathOp::Mulhsu.operate(x, y), high_word(signed(x) * unsigned(y)));
+            prop_assert_eq!(MathOp::Mulhu.operate(x, y), high_word(unsigned(x) * unsigned(y)));
+        }
+
+        #[test]
+        fn division_matches_wider_arithmetic(
+            x in operand(), y in operand().prop_filter("division by zero", |y| *y != 0),
+        ) {
+            prop_assert_eq!(MathOp::Div.operate(x, y), low_word(signed(x) / signed(y)));
+            prop_assert_eq!(MathOp::Rem.operate(x, y), low_word(signed(x) % signed(y)));
+            prop_assert_eq!(MathOp::Divu.operate(x, y), low_word(unsigned(x) / unsigned(y)));
+            prop_assert_eq!(MathOp::Remu.operate(x, y), low_word(unsigned(x) % unsigned(y)));
+        }
+
+        #[test]
+        fn quotient_and_remainder_rebuild_the_dividend(x in operand(), y in operand()) {
+            for (div, rem) in [(MathOp::Div, MathOp::Rem), (MathOp::Divu, MathOp::Remu)] {
+                let rebuilt = div.operate(x, y).wrapping_mul(y).wrapping_add(rem.operate(x, y));
+                prop_assert_eq!(rebuilt, x);
+            }
+        }
+
+        #[test]
+        fn shifts_depend_only_on_the_low_five_bits_of_the_amount(x in operand(), y in operand()) {
+            for op in [MathOp::Sll, MathOp::Srl, MathOp::Sra] {
+                prop_assert_eq!(op.operate(x, y), op.operate(x, y & 0x1F));
+            }
+        }
+    }
 
     #[allow(overflowing_literals)]
     #[test]
