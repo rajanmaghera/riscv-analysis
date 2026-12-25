@@ -36,16 +36,34 @@ pub trait LegacyRegisterSet {}
 impl RegisterSet {
     /// Create a new `RegisterSet` with no registers set.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self { registers: 0 }
     }
 
     /// Create a new `RegisterSet` from a single register.
     #[must_use]
-    pub fn from_register(register: RVRegister) -> Self {
-        let mut set = Self::new();
-        set.set_register(&register);
-        set
+    pub const fn from_register(register: RVRegister) -> Self {
+        Self::from_registers(&[register])
+    }
+
+    /// Create a new `RegisterSet` from a list of registers.
+    #[must_use]
+    pub const fn from_registers(registers: &[RVRegister]) -> Self {
+        let mut bits = 0;
+        let mut rest = registers;
+        while let [register, tail @ ..] = rest {
+            bits |= 1 << register.to_num();
+            rest = tail;
+        }
+        Self { registers: bits }
+    }
+
+    /// Return the registers that are in either set.
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self {
+            registers: self.registers | other.registers,
+        }
     }
 
     /// Set the given register in the set.
@@ -273,6 +291,19 @@ mod tests {
         assert_eq!(set_iter.next(), Some(RVRegister::X1));
         assert!(set_iter.next().is_none(), "Set should only contain X1");
         assert_eq!(set, [RVRegister::X1].into_iter().collect::<RegisterSet>());
+    }
+
+    #[test]
+    fn can_build_sets_at_compile_time() {
+        const LOW: RegisterSet = RegisterSet::from_registers(&[RVRegister::X0, RVRegister::X3]);
+        const HIGH: RegisterSet = RegisterSet::from_register(RVRegister::X31);
+        const BOTH: RegisterSet = LOW.union(HIGH);
+        assert!(RegisterSet::from_registers(&[]).is_empty());
+        assert_eq!(
+            BOTH.iter().collect::<Vec<_>>(),
+            [RVRegister::X0, RVRegister::X3, RVRegister::X31]
+        );
+        assert_eq!(BOTH, LOW | HIGH);
     }
 
     #[test]

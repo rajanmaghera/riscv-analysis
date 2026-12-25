@@ -192,7 +192,7 @@ impl RVRegister {
     }
 
     #[must_use]
-    pub fn to_num(self) -> u8 {
+    pub const fn to_num(self) -> u8 {
         match self {
             RVRegister::X0 => 0,
             RVRegister::X1 => 1,
@@ -230,13 +230,13 @@ impl RVRegister {
     }
 
     #[must_use]
-    pub fn ecall_type() -> RVRegister {
+    pub const fn ecall_type() -> RVRegister {
         RVRegister::X17
     }
 
     #[must_use]
-    pub fn all() -> RegisterSet {
-        [
+    pub const fn all() -> RegisterSet {
+        const ALL: RegisterSet = RegisterSet::from_registers(&[
             RVRegister::X0,
             RVRegister::X1,
             RVRegister::X2,
@@ -269,10 +269,8 @@ impl RVRegister {
             RVRegister::X29,
             RVRegister::X30,
             RVRegister::X31,
-        ]
-        .iter()
-        .copied()
-        .collect()
+        ]);
+        ALL
     }
 }
 
@@ -323,7 +321,7 @@ impl Display for RVRegister {
 
 impl RVRegister {
     #[must_use]
-    pub fn stack_pointer() -> Self {
+    pub const fn stack_pointer() -> Self {
         RVRegister::X2
     }
 }
