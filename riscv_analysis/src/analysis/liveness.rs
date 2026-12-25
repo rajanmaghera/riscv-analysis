@@ -70,7 +70,7 @@ fn propagate_to_callee_exits(call: &CfgNode, func: &Function) -> bool {
 
 fn live_in(cfg: &Cfg, node: &CfgNode) -> RegisterSet {
     if let Some((func, _)) = node.calls_to_from_cfg(cfg) {
-        (func.entry().live_in() & RVRegister::argument_set()) | live_through_call(node)
+        func.arguments() | cfg.stated_arguments(&func).unwrap_or_default() | live_through_call(node)
     } else if let Some((ext_func, _)) = node.calls_to_some_external_function_from_cfg(cfg) {
         (ext_func.arguments() & RVRegister::argument_set()) | live_through_call(node)
     } else if node.is_indirect_call() {

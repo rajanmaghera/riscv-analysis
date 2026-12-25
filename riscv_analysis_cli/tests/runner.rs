@@ -669,3 +669,22 @@ fn csr_instructions_write_an_unknown_value_to_rd() {
     let out = PathBuf::from("./sample/csr-instructions.json");
     run_test(asm, out);
 }
+
+#[test]
+fn stated_arguments_apply_to_defined_functions() {
+    let asm = PathBuf::from("./sample/stated-arguments.s");
+    let out = PathBuf::from("./sample/stated-arguments.json");
+    let args = [
+        "--function-names",
+        "ignores_arg:a0,a1:",
+        "missing_arg:a0:a0",
+    ];
+    run_test_with_args(asm, out, &args);
+}
+
+#[test]
+fn stated_arguments_apply_to_the_first_function() {
+    let asm = PathBuf::from("./sample/stated-arguments-first-function.s");
+    let out = PathBuf::from("./sample/stated-arguments-first-function.json");
+    run_test_with_args(asm, out, &["--function-names", "sum:a0:a0"]);
+}
