@@ -175,6 +175,13 @@ fn return_through_copy_of_ra_returns_value_to_caller() {
 }
 
 #[test]
+fn function_can_run_past_the_end_of_the_code() {
+    let asm = PathBuf::from("./sample/fall-off-end.s");
+    let out = PathBuf::from("./sample/fall-off-end.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn jump_through_register_to_address_is_not_return() {
     // `jr t0` with t0 = the address of a label is an indirect jump, not a return.
     let asm = PathBuf::from("./sample/jr-to-address-not-return.s");

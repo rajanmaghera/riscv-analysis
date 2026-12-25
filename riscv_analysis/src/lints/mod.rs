@@ -7,6 +7,9 @@ pub use overlapping_function::*;
 mod control_flow;
 pub use control_flow::*;
 
+mod fall_off_end;
+pub use fall_off_end::*;
+
 mod ecall;
 pub use ecall::*;
 

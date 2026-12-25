@@ -62,6 +62,9 @@ pub struct RVParserOutput {
     pub nodes: Vec<RVInstructionNode>,
     pub all_defined_labels: HashSet<LabelStringToken>,
     pub errors: Vec<ParseError>,
+    /// The index in `nodes` of the node that follows each statement in the text
+    /// segment that failed to parse.
+    pub unparsed: Vec<usize>,
     pub extra_labels: HashSet<LabelStringToken>,
     pub include_strings: HashSet<With<String>>,
 }
@@ -133,6 +136,7 @@ impl<T: FileReader> RVFileParser<T> {
         let mut nodes = Vec::new();
         let mut all_defined_labels = HashSet::new();
         let mut errors = Vec::new();
+        let mut unparsed = Vec::new();
         let mut extra_labels = HashSet::new();
         let mut include_strings = HashSet::new();
 
@@ -141,6 +145,8 @@ impl<T: FileReader> RVFileParser<T> {
         self.lexer_stack.push(RVParser::new(lexer));
 
         while let Some(l) = self.lexer() {
+            let segment = l.current_segment;
+            let error_count = errors.len();
             let node = RVInstructionNode::try_from(l);
 
             match node {
@@ -198,11 +204,15 @@ impl<T: FileReader> RVFileParser<T> {
                     LexError::IgnoredLineWithoutWarning => self.recover_from_parse_error(),
                 },
             }
+            if errors.len() > error_count && segment == Segment::Text {
+                unparsed.push(nodes.len());
+            }
         }
         Ok(RVParserOutput {
             nodes,
             all_defined_labels,
             errors,
+            unparsed,
             extra_labels,
             include_strings,
         })

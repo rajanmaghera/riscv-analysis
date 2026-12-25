@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/fall-off-end.s",
+      "title": "Execution can run past the end of the code",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 11,
+          "column": 1,
+          "raw": 104
+        },
+        "end": {
+          "line": 11,
+          "column": 9,
+          "raw": 112
+        }
+      }
+    },
+    {
+      "file": "sample/fall-off-end.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 11,
+          "column": 4,
+          "raw": 107
+        },
+        "end": {
+          "line": 11,
+          "column": 6,
+          "raw": 109
+        }
+      }
+    }
+  ]
+}

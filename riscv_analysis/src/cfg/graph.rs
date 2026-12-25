@@ -1,7 +1,7 @@
 use super::CfgSourceIterator;
 use super::Function;
 use super::{CfgBreadthFirstIterator, ExternalFunction};
-use super::{CfgNode, RegisterSet};
+use super::{CfgNode, RegisterSet, Segment};
 use crate::analysis::HasGenKillInfo;
 use crate::parser;
 use crate::parser::RVInstructionNode;
@@ -26,6 +26,8 @@ pub struct Cfg {
     label_function_map: HashMap<LabelStringToken, Rc<Function>>,
     label_external_function_map: HashMap<LabelStringToken, ExternalFunction>,
     function_to_call_sites_map: HashMap<Rc<Function>, HashSet<Rc<CfgNode>>>,
+    nodes_after_unparsed: HashSet<Rc<CfgNode>>,
+    ends_with_unparsed: bool,
 }
 
 fn check_labels_are_new<T>(
@@ -54,6 +56,23 @@ impl Cfg {
     #[must_use]
     pub fn iter_breadth_first<'a>(&'a self, node: &'a Rc<CfgNode>) -> CfgBreadthFirstIterator<'a> {
         CfgBreadthFirstIterator::new(self, node)
+    }
+
+    /// Whether a statement that failed to parse lies between `node` and the
+    /// text segment node before it in the source.
+    ///
+    /// Such a statement may be an instruction that is not supported, so what
+    /// runs just before `node` is not known.
+    #[must_use]
+    pub fn follows_unparsed(&self, node: &CfgNode) -> bool {
+        self.nodes_after_unparsed.contains(node)
+    }
+
+    /// Whether a statement that failed to parse lies after the last
+    /// instruction in the text segment.
+    #[must_use]
+    pub fn ends_with_unparsed(&self) -> bool {
+        self.ends_with_unparsed
     }
 
     /// Get a function by its name
@@ -207,6 +226,25 @@ impl Cfg {
             })
             .collect();
 
+        let nodes_after_unparsed = parser_output
+            .unparsed
+            .iter()
+            .filter_map(|&index| {
+                nodes
+                    .iter()
+                    .skip(index)
+                    .find(|node| node.segment() == Segment::Text)
+            })
+            .cloned()
+            .collect();
+        let last_instruction = nodes
+            .iter()
+            .rposition(|node| node.is_instruction() && node.segment() == Segment::Text);
+        let ends_with_unparsed = parser_output
+            .unparsed
+            .last()
+            .is_some_and(|&index| last_instruction.is_none_or(|last| last < index));
+
         Ok(Cfg {
             nodes,
             nexts,
@@ -217,6 +255,8 @@ impl Cfg {
             label_node_map: labels,
             label_external_function_map,
             function_to_call_sites_map: HashMap::new(),
+            nodes_after_unparsed,
+            ends_with_unparsed,
         })
     }
 
