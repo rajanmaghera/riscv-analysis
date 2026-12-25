@@ -24,6 +24,8 @@ pub struct CfgNode {
     is_function_entry: bool,
     /// Is program entry
     is_program_entry: bool,
+    /// Is the address of one of this node's labels loaded somewhere?
+    is_address_taken: bool,
     /// Which functions, if any, is this node a part of.
     ///
     /// Note that a node could be a part of 0, 1 or more functions.
@@ -57,11 +59,17 @@ pub struct CfgNode {
 
 impl CfgNode {
     #[must_use]
-    pub fn new(node: RVInstructionNode, is_function_entry: bool, is_program_entry: bool) -> Self {
+    pub fn new(
+        node: RVInstructionNode,
+        is_function_entry: bool,
+        is_program_entry: bool,
+        is_address_taken: bool,
+    ) -> Self {
         CfgNode {
             node: RefCell::new(node),
             is_function_entry,
             is_program_entry,
+            is_address_taken,
             function: RefCell::new(HashSet::new()),
             real_val_in: RefCell::new(LocValueMap::new()),
             real_val_out: RefCell::new(LocValueMap::new()),
@@ -74,6 +82,14 @@ impl CfgNode {
     #[must_use]
     pub fn is_program_entry(&self) -> bool {
         self.is_program_entry
+    }
+
+    /// Returns true if the program loads the address of one of this node's
+    /// labels. An indirect jump may then reach this node, even if no known
+    /// jump does.
+    #[must_use]
+    pub fn is_address_taken(&self) -> bool {
+        self.is_address_taken
     }
 
     #[must_use]

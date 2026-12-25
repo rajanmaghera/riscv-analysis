@@ -228,6 +228,13 @@ fn callee_saved_restore_before_return_is_used() {
 }
 
 #[test]
+fn address_taken_label_is_reachable() {
+    let asm = PathBuf::from("./sample/address-taken-label.s");
+    let out = PathBuf::from("./sample/address-taken-label.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn indirect_call_clobbers_temporaries() {
     // jalr ra, 0(t0) calls an unknown function, so t1 may be overwritten
     // by the time it is read after the call.
