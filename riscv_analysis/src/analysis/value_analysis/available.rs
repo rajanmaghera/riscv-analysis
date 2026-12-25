@@ -6,7 +6,7 @@ use crate::cfg::CfgNode;
 use crate::gen::FunctionMarkupPass;
 use crate::parser::RVRegister;
 use crate::parser::{HasRegisterSets, InstructionProperties, RegisterProperties};
-use crate::passes::{CfgError, GenerationPass};
+use crate::passes::{CfgError, FunctionsMarked, GenerationPass, ValuesAnalysed};
 
 fn will_maybe_not_halt(node: &CfgNode, map: &LocValueMap) -> bool {
     if node.is_ecall() {
@@ -40,7 +40,10 @@ fn get_join_elements_for_function_entry_instructions() -> LocValueMap {
 
 pub struct AvailableValuePass;
 impl GenerationPass for AvailableValuePass {
-    fn run(cfg: &mut crate::cfg::Cfg) -> Result<(), Box<CfgError>> {
+    type Input = FunctionsMarked;
+    type Output = ValuesAnalysed;
+
+    fn run(FunctionsMarked(mut cfg): FunctionsMarked) -> Result<ValuesAnalysed, Box<CfgError>> {
         let func_entry_map = get_join_elements_for_function_entry_instructions();
         let mut changed = true;
         while changed {
@@ -105,9 +108,10 @@ impl GenerationPass for AvailableValuePass {
             }
             for node in nodes_to_promote {
                 changed |= cfg.promote_provisional_nexts_to_real(&node);
-                FunctionMarkupPass::run(cfg)?;
+                FunctionMarkupPass::mark_functions(&mut cfg);
             }
         }
-        Ok(())
+        FunctionMarkupPass::update_exits(&cfg);
+        Ok(ValuesAnalysed(cfg))
     }
 }

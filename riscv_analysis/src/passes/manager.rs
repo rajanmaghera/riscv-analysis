@@ -99,32 +99,24 @@ impl Manager {
         timings: &mut PhaseTimings,
     ) -> Result<Cfg, Box<CfgError>> {
         let predefined = parser_output.extra_labels.clone();
-        let mut cfg = timings.time("cfg", || -> Result<Cfg, Box<CfgError>> {
-            let mut cfg = Cfg::new(
+        let cfg = timings.time("cfg", || {
+            NodeDirectionPass::run(Cfg::new(
                 parser_output.clone(),
                 Some(&predefined),
                 &external_functions,
                 program_entry,
-            )?;
-            NodeDirectionPass::run(&mut cfg)?;
-            Ok(cfg)
+            )?)
         })?;
-        timings.time("functions", || FunctionMarkupPass::run(&mut cfg))?;
-        timings.time("values", || -> Result<(), Box<CfgError>> {
-            AvailableValuePass::run(&mut cfg)?;
-            FunctionMarkupPass::update_exits(&cfg);
-            Ok(())
-        })?;
+        let cfg = timings.time("functions", || FunctionMarkupPass::run(cfg))?;
+        let cfg = timings.time("values", || AvailableValuePass::run(cfg))?;
         timings.time("liveness", || {
-            LivenessPass::inject_return_registers_into_function(
-                &mut cfg,
+            LivenessPass::run(LivenessPass::inject_return_registers_into_function(
+                cfg,
                 external_functions
                     .into_iter()
                     .flat_map(std::iter::IntoIterator::into_iter),
-            );
-            LivenessPass::run(&mut cfg)
-        })?;
-        Ok(cfg)
+            ))
+        })
     }
 
     /// Register many passes with the pass manager.

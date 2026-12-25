@@ -4,24 +4,27 @@ use crate::cfg::{Cfg, CfgNode, Function, RegisterSet};
 use crate::parser::LabelStringToken;
 use crate::{
     parser::{HasRegisterSets, InstructionProperties, RVRegister},
-    passes::{CfgError, GenerationPass},
+    passes::{CfgError, GenerationPass, ValuesAnalysed},
 };
 
 pub struct LivenessPass;
 impl GenerationPass for LivenessPass {
-    fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>> {
+    type Input = ValuesAnalysed;
+    type Output = Cfg;
+
+    fn run(ValuesAnalysed(cfg): ValuesAnalysed) -> Result<Cfg, Box<CfgError>> {
         let mut changed = true;
         while changed {
             changed = false;
             for node in cfg.iter_source().rev() {
-                changed |= node.set_live_out(live_out(cfg, node));
-                if let Some((func, _)) = node.calls_to_from_cfg(cfg) {
+                changed |= node.set_live_out(live_out(&cfg, node));
+                if let Some((func, _)) = node.calls_to_from_cfg(&cfg) {
                     changed |= propagate_to_callee_exits(node, &func);
                 }
-                changed |= node.set_live_in(live_in(cfg, node));
+                changed |= node.set_live_in(live_in(&cfg, node));
             }
         }
-        Ok(())
+        Ok(cfg)
     }
 }
 
@@ -106,9 +109,9 @@ impl LivenessPass {
     /// Liveness analysis is a backwards analysis, that is it propagates information from the bottom
     /// to the top. Thus, it only needs return information and not argument registers.
     pub fn inject_return_registers_into_function(
-        cfg: &mut Cfg,
+        ValuesAnalysed(cfg): ValuesAnalysed,
         function_name_return: impl Iterator<Item = (LabelStringToken, RegisterSet, RegisterSet)>,
-    ) {
+    ) -> ValuesAnalysed {
         for (func_name, _arguments, returns) in function_name_return {
             if let Some(func) = cfg.get_function(&func_name) {
                 for exit_node in func.exits().iter() {
@@ -117,5 +120,6 @@ impl LivenessPass {
                 }
             }
         }
+        ValuesAnalysed(cfg)
     }
 }

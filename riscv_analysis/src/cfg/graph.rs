@@ -532,15 +532,14 @@ mod tests {
     fn gen_cfg(input: &str) -> Cfg {
         let parser_output = RVStringParser::parse_from_text(input);
         assert_eq!(parser_output.errors.len(), 0);
-        let mut cfg = Cfg::new(
+        let cfg = Cfg::new(
             parser_output,
             None,
             &None,
             &ProgramEntryType::FirstInstruction,
         )
         .unwrap();
-        NodeDirectionPass::run(&mut cfg).unwrap();
-        cfg
+        NodeDirectionPass::run(cfg).unwrap().0
     }
 
     fn ids<'a>(nodes: impl Iterator<Item = &'a Rc<CfgNode>>) -> Vec<usize> {

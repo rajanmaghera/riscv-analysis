@@ -4,7 +4,7 @@ use crate::cfg::{CfgNode, Segment};
 use crate::{
     cfg::Cfg,
     parser::InstructionProperties,
-    passes::{CfgError, GenerationPass},
+    passes::{CfgError, EdgesBuilt, GenerationPass},
 };
 
 /// Calculate the next and previous nodes for each node in the CFG.
@@ -13,7 +13,10 @@ use crate::{
 /// This must be run before most passes.
 pub struct NodeDirectionPass;
 impl GenerationPass for NodeDirectionPass {
-    fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>> {
+    type Input = Cfg;
+    type Output = EdgesBuilt;
+
+    fn run(mut cfg: Cfg) -> Result<EdgesBuilt, Box<CfgError>> {
         let mut fallthrough_from: Option<Rc<CfgNode>> = None;
         let mut edges_to_insert = Vec::new();
         let mut provisional_edges_to_insert = Vec::new();
@@ -45,7 +48,7 @@ impl GenerationPass for NodeDirectionPass {
             cfg.insert_provisional_edge(&from, &to);
         }
 
-        Ok(())
+        Ok(EdgesBuilt(cfg))
     }
 }
 
@@ -58,15 +61,14 @@ mod test {
     fn run_pass(text: &str) -> Cfg {
         let parser_output = RVStringParser::parse_from_text(text);
         assert_eq!(parser_output.errors.len(), 0);
-        let mut cfg = Cfg::new(
+        let cfg = Cfg::new(
             parser_output,
             None,
             &None,
             &ProgramEntryType::FirstInstruction,
         )
         .unwrap();
-        NodeDirectionPass::run(&mut cfg).unwrap();
-        cfg
+        NodeDirectionPass::run(cfg).unwrap().0
     }
 
     #[test]

@@ -115,8 +115,7 @@ mod tests {
                      li a7, 10\n\
                      ecall\n";
         let distance_by_line = [0, 1, 2, 1, 2, 3];
-        let mut cfg = gen_cfg(input);
-        NodeDirectionPass::run(&mut cfg).unwrap();
+        let cfg = NodeDirectionPass::run(gen_cfg(input)).unwrap().0;
         let line = |node: &CfgNode| node.node().range().start().zero_idx_line();
         let start = cfg.iter_source().next().unwrap();
 
