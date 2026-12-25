@@ -120,263 +120,116 @@ impl RVInstructionNode {
             RVInstructionNode::Float(_) => RVInst::Float,
         }
     }
+}
 
-    #[must_use]
-    pub fn new_arith(
+macro_rules! node_constructors {
+    ($(
+        $(#[$attr:meta])*
+        $name:ident => $node:ident { $($field:ident: $ty:ty),* $(,)? }
+    )*) => {
+        impl RVInstructionNode {
+            $(
+                $(#[$attr])*
+                #[must_use]
+                pub fn $name(
+                    $($field: $ty,)*
+                    token: RawToken,
+                    segment: Segment,
+                    labels: HashSet<LabelStringToken>,
+                ) -> RVInstructionNode {
+                    RVInstructionNode::$node($node {
+                        $($field,)*
+                        key: Uuid::new_v4(),
+                        token,
+                        segment,
+                        labels,
+                    })
+                }
+            )*
+        }
+    };
+}
+
+node_constructors! {
+    new_arith => Arith {
         inst: With<ArithType>,
         rd: RegisterToken,
         rs1: RegisterToken,
         rs2: RegisterToken,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Arith(Arith {
-            inst,
-            rd,
-            rs1,
-            rs2,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_iarith(
+    new_iarith => IArith {
         inst: With<IArithType>,
         rd: RegisterToken,
         rs1: RegisterToken,
         imm: With<Imm>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::IArith(IArith {
-            inst,
-            rd,
-            rs1,
-            imm,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_jump_link(
+    new_jump_link => JumpLink {
         inst: With<JumpLinkType>,
         rd: RegisterToken,
         name: LabelStringToken,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::JumpLink(JumpLink {
-            inst,
-            rd,
-            name,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_jump_link_r(
+    new_jump_link_r => JumpLinkR {
         inst: With<JumpLinkRType>,
         rd: RegisterToken,
         rs1: RegisterToken,
         imm: With<Imm>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::JumpLinkR(JumpLinkR {
-            inst,
-            rd,
-            rs1,
-            imm,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_basic(
+    new_basic => Basic {
         inst: With<BasicType>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Basic(Basic {
-            inst,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_branch(
+    new_branch => Branch {
         inst: With<BranchType>,
         rs1: RegisterToken,
         rs2: RegisterToken,
         name: LabelStringToken,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Branch(Branch {
-            inst,
-            rs1,
-            rs2,
-            name,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_store(
+    new_store => Store {
         inst: With<StoreType>,
         rs1: RegisterToken,
         rs2: RegisterToken,
         imm: With<Imm>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Store(Store {
-            inst,
-            rs1,
-            rs2,
-            imm,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_load(
+    new_load => Load {
         inst: With<LoadType>,
         rd: RegisterToken,
         rs1: RegisterToken,
         imm: With<Imm>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Load(Load {
-            inst,
-            rd,
-            rs1,
-            imm,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_csr(
+    new_csr => Csr {
         inst: With<CsrType>,
         rd: RegisterToken,
         csr: With<CsrImm>,
         rs1: RegisterToken,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Csr(Csr {
-            inst,
-            rd,
-            rs1,
-            csr,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_csri(
+    new_csri => CsrI {
         inst: With<CsrIType>,
         rd: RegisterToken,
         csr: With<CsrImm>,
         imm: With<Imm>,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::CsrI(CsrI {
-            inst,
-            rd,
-            imm,
-            csr,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
-    pub fn new_load_addr(
+    new_load_addr => LoadAddr {
         inst: With<PseudoType>,
         rd: RegisterToken,
         name: LabelStringToken,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::LoadAddr(LoadAddr {
-            inst,
-            rd,
-            name,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 
-    #[must_use]
     #[allow(clippy::too_many_arguments)]
-    pub fn new_float(
+    new_float => Float {
         inst: With<String>,
         kind: FloatKind,
         rd: Option<RegisterToken>,
         rs1: Option<RegisterToken>,
         imm: Option<With<Imm>>,
         width: i32,
-        token: RawToken,
-        segment: Segment,
-        labels: HashSet<LabelStringToken>,
-    ) -> RVInstructionNode {
-        RVInstructionNode::Float(Float {
-            inst,
-            kind,
-            rd,
-            rs1,
-            imm,
-            width,
-            key: Uuid::new_v4(),
-            token,
-            segment,
-            labels,
-        })
     }
 }
