@@ -282,8 +282,7 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
 ///
 /// # Panics
 ///
-/// Panics if a position is past the end of `text` or not on a character
-/// boundary.
+/// Panics if a position is past the end of `text`.
 #[must_use]
 pub fn apply_manipulations(text: &str, manipulations: &[Manipulation]) -> String {
     let mut sorted: Vec<(usize, &Manipulation)> = manipulations.iter().enumerate().collect();
@@ -292,14 +291,26 @@ pub fn apply_manipulations(text: &str, manipulations: &[Manipulation]) -> String
     for (_, manipulation) in sorted {
         match manipulation {
             Manipulation::Insert(_, pos, new_text, _) => {
-                out.insert_str(pos.raw_index(), new_text);
+                out.insert_str(byte_offset(text, pos), new_text);
             }
             Manipulation::Replace(_, range, new_text) => {
-                out.replace_range(range.start().raw_index()..range.end().raw_index(), new_text);
+                out.replace_range(
+                    byte_offset(text, range.start())..byte_offset(text, range.end()),
+                    new_text,
+                );
             }
         }
     }
     out
+}
+
+/// The byte offset in `text` of `position`, whose raw index counts characters.
+fn byte_offset(text: &str, position: &Position) -> usize {
+    text.char_indices()
+        .map(|(offset, _)| offset)
+        .chain(std::iter::once(text.len()))
+        .nth(position.raw_index())
+        .unwrap()
 }
 
 #[cfg(test)]
@@ -315,6 +326,18 @@ mod tests {
         assert_eq!(frame_size(1), 16);
         assert_eq!(frame_size(4), 16);
         assert_eq!(frame_size(5), 32);
+    }
+
+    #[test]
+    fn positions_count_characters_not_bytes() {
+        let text = "é\nb\nç\n";
+        let range = Range::new(Position::new(2, 0, 4), Position::new(2, 1, 5));
+        let edits = [
+            insert(2, "X\n"),
+            Manipulation::Replace(uuid::Uuid::nil(), range, "ü".into()),
+            insert(6, "Y\n"),
+        ];
+        assert_eq!(apply_manipulations(text, &edits), "é\nX\nb\nü\nY\n");
     }
 
     #[test]

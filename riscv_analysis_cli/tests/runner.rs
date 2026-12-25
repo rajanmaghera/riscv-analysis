@@ -510,6 +510,13 @@ fn fix_moves_jumps_to_the_entry_after_the_saves() {
 }
 
 #[test]
+fn fix_inserts_at_the_right_place_after_non_ascii_text() {
+    let asm = PathBuf::from("./sample/fix-non-ascii.s");
+    let fixed = PathBuf::from("./sample/fix-non-ascii.fixed.s");
+    run_fix_test(asm, fixed, &[]);
+}
+
+#[test]
 fn fixed_entry_loop_sample_restores_callee_saved_registers() {
     let asm = PathBuf::from("./sample/fix-entry-loop.fixed.s");
     let out = PathBuf::from("./sample/fix-entry-loop.fixed.json");
