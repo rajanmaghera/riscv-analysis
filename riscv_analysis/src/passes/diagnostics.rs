@@ -15,6 +15,10 @@ pub trait DiagnosticLocation {
 }
 
 pub trait DiagnosticMessage {
+    /// The code that identifies this kind of diagnostic, if it has one.
+    fn code(&self) -> Option<&'static str> {
+        None
+    }
     fn title(&self) -> String;
     fn description(&self) -> String;
     fn long_description(&self) -> String;
@@ -38,6 +42,8 @@ pub struct DiagnosticItem {
     pub long_description: String,
     pub level: SeverityLevel,
     pub related: Option<Vec<RelatedDiagnosticItem>>,
+    /// The code of the lint that reported this, or `None` for parse and CFG errors.
+    pub code: Option<&'static str>,
 }
 
 impl DiagnosticItem {
@@ -51,6 +57,7 @@ impl DiagnosticItem {
         DiagnosticItem {
             file,
             range,
+            code: Some(item.get_error_code()),
             title: title.to_string(),
             description: description.clone(),
             long_description: description,
@@ -98,6 +105,7 @@ where
         DiagnosticItem {
             file,
             range,
+            code: val.code(),
             title,
             description,
             long_description,
