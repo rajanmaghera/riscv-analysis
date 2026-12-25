@@ -10,6 +10,8 @@ use riscv_analysis::reader::{FileReader, FileReaderError};
 use std::collections::HashMap;
 use std::str::FromStr;
 
+mod code_action;
+pub use code_action::*;
 mod completion;
 pub use completion::*;
 use serde::{Deserialize, Serialize};
