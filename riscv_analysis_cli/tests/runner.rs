@@ -326,6 +326,27 @@ fn misplaced_and_repeated_entry_annotations_are_reported() {
 }
 
 #[test]
+fn signature_annotations_drive_the_checks() {
+    let asm = PathBuf::from("./sample/signature-annotation.s");
+    let out = PathBuf::from("./sample/signature-annotation.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn function_names_option_replaces_signature_annotation() {
+    let asm = PathBuf::from("./sample/signature-annotation.s");
+    let out = PathBuf::from("./sample/signature-annotation-overridden.json");
+    run_test_with_args(asm, out, &["--function-names", "missing_arg:a0,a1:a0"]);
+}
+
+#[test]
+fn unusable_signature_annotations_are_reported() {
+    let asm = PathBuf::from("./sample/signature-annotation-errors.s");
+    let out = PathBuf::from("./sample/signature-annotation-errors.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn misaligned_sp_in_program_entry_is_reported() {
     // With sp known at the program entry, sp - 2 at the call is reported
     // as misaligned.

@@ -98,7 +98,9 @@ impl Manager {
         program_entry: &ProgramEntryType,
         timings: &mut PhaseTimings,
     ) -> Result<Cfg, Box<CfgError>> {
-        let predefined = parser_output.extra_labels.clone();
+        let external_functions = parser_output.resolve_function_signatures(external_functions);
+        let mut predefined = parser_output.extra_labels.clone();
+        predefined.extend(parser_output.function_signatures.keys().cloned());
         let cfg = timings.time("cfg", || {
             NodeDirectionPass::run(Cfg::new(
                 parser_output.clone(),

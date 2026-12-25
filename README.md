@@ -48,6 +48,21 @@ main:
     jal  my_function
 ```
 
+To state which registers a function takes as arguments and returns values in,
+put a `# @signature` comment before its label, with the arguments, a colon, then
+the return values:
+
+``` asm
+# @signature a0,a1:a0
+my_function:
+    add  a0, a0, a1
+    ret
+```
+
+The function is then checked even if nothing in the file calls it. The
+`--function-names` option takes the same signatures, and replaces the comment on
+any function it names: `--function-names "my_function:a0,a1:a0"`.
+
 ## Reporting an Issue
 
 If you have any issues, please open an issue on the GitHub issues page. Please

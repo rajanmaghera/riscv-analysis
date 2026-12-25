@@ -49,6 +49,7 @@ mod rv_string_parser;
 pub use rv_string_parser::*;
 
 mod comments;
+pub use comments::*;
 
 mod function_signature;
 pub use function_signature::*;

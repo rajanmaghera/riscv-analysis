@@ -1,10 +1,14 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use uuid::Uuid;
 
+use super::comments::LabelAnnotations;
 use super::imm::{CsrImm, Imm};
 use super::token::RVToken;
-use super::{ExpectedType, LabelString, LabelStringToken, ParseError, RegisterToken, With};
-use crate::cfg::Segment;
+use super::{
+    Annotation, ExpectedType, FunctionRegisters, LabelString, LabelStringToken, ParseError,
+    RegisterToken, With,
+};
+use crate::cfg::{RegisterSet, Segment};
 use crate::parser::inst::{
     ArithType, BranchType, CsrIType, CsrType, IArithType, JumpLinkRType, JumpLinkType, PseudoType,
     RVInst, RVInstType,
@@ -24,8 +28,6 @@ use std::mem;
 use std::str::FromStr;
 
 const UPPER_IMM_SHIFT: i32 = 12;
-
-const ENTRY_POINT_ANNOTATION: &str = "@entry";
 
 #[derive(Deserialize, Clone)]
 pub struct RVDocument {
@@ -68,6 +70,8 @@ pub struct RVParserOutput {
     pub extra_labels: HashSet<LabelStringToken>,
     /// The label marked as the program entry with an `# @entry` comment.
     pub entry_label: Option<LabelStringToken>,
+    /// The functions given a signature with a `# @signature` comment.
+    pub function_signatures: HashMap<LabelStringToken, FunctionRegisters>,
     pub include_strings: HashSet<With<String>>,
 }
 
@@ -82,6 +86,27 @@ impl RVParserOutput {
             }
             _ => requested.clone(),
         }
+    }
+
+    /// The signatures to use, given the requested ones. A requested signature
+    /// replaces an annotation on the same function.
+    #[must_use]
+    pub fn resolve_function_signatures(
+        &self,
+        requested: Option<HashSet<(LabelStringToken, RegisterSet, RegisterSet)>>,
+    ) -> Option<HashSet<(LabelStringToken, RegisterSet, RegisterSet)>> {
+        if requested.is_none() && self.function_signatures.is_empty() {
+            return None;
+        }
+        let mut signatures = requested.unwrap_or_default();
+        let named: HashSet<_> = signatures.iter().map(|(name, _, _)| name.clone()).collect();
+        signatures.extend(
+            self.function_signatures
+                .iter()
+                .filter(|(name, _)| !named.contains(name))
+                .map(|(name, registers)| (name.clone(), registers.arguments, registers.returns)),
+        );
+        Some(signatures)
     }
 }
 
@@ -142,7 +167,7 @@ impl<T: FileReader> RVFileParser<T> {
         let mut all_defined_labels = HashSet::new();
         let mut errors = Vec::new();
         let mut extra_labels = HashSet::new();
-        let mut entry_label = None;
+        let mut annotations = LabelAnnotations::default();
         let mut include_strings = HashSet::new();
 
         let (id, source) = self.reader.import_file(base, None)?;
@@ -189,8 +214,8 @@ impl<T: FileReader> RVFileParser<T> {
                     LexError::GlobalDef(label) => {
                         extra_labels.insert(*label);
                     }
-                    LexError::EntryPoint(annotation) => {
-                        errors.extend(l.mark_entry_point(annotation, &mut entry_label));
+                    LexError::Annotation(annotation) => {
+                        errors.extend(l.read_annotations(*annotation, &mut annotations));
                     }
                     LexError::IncludeFile(path) => {
                         include_strings.insert(*path.clone());
@@ -216,7 +241,8 @@ impl<T: FileReader> RVFileParser<T> {
             all_defined_labels,
             errors,
             extra_labels,
-            entry_label,
+            entry_label: annotations.entry_label,
+            function_signatures: annotations.function_signatures,
             include_strings,
         })
     }
@@ -497,26 +523,28 @@ impl RVParser {
         }
     }
 
-    /// Mark the label after an entry point annotation as the program entry.
-    /// Returns the error to report if the annotation cannot be used.
-    fn mark_entry_point(
+    /// Read an annotation and any others before the same label into
+    /// `annotations`. Returns the errors for those that cannot be used.
+    fn read_annotations(
         &mut self,
-        annotation: Box<RVToken>,
-        entry_label: &mut Option<LabelStringToken>,
-    ) -> Option<ParseError> {
-        let Some(label) = self.peek_label_on_following_lines() else {
-            return Some(ParseError::EntryPointWithoutLabel(annotation));
-        };
-        if let Some(marked) = entry_label {
-            return Some(ParseError::MultipleEntryPoints(annotation, marked.clone()));
-        }
-        *entry_label = Some(label);
-        None
+        first: With<Annotation>,
+        annotations: &mut LabelAnnotations,
+    ) -> Vec<ParseError> {
+        let mut found = vec![first];
+        let label = self.peek_label_on_following_lines(&mut found);
+        found
+            .iter()
+            .filter_map(|annotation| annotations.record(annotation, label.as_ref()))
+            .collect()
     }
 
     /// Get the next label if only newlines and comments come before it. The
-    /// label itself is not consumed, nor is another entry point annotation.
-    fn peek_label_on_following_lines(&mut self) -> Option<LabelStringToken> {
+    /// label itself is not consumed. Annotations before it are added to
+    /// `annotations`.
+    fn peek_label_on_following_lines(
+        &mut self,
+        annotations: &mut Vec<With<Annotation>>,
+    ) -> Option<LabelStringToken> {
         loop {
             let token = self.lexer.peek()?.ok()?;
             match token.token_type() {
@@ -524,16 +552,16 @@ impl RVParser {
                     return Some(With::new(LabelString::new(name), token.clone()))
                 }
                 TokenType::Newline => {}
-                TokenType::Comment(text) if !is_entry_point_annotation(text) => {}
+                TokenType::Comment(text) => {
+                    if let Some(annotation) = Annotation::from_comment(text) {
+                        annotations.push(With::new(annotation, token.clone()));
+                    }
+                }
                 _ => return None,
             }
             self.lexer.next();
         }
     }
-}
-
-fn is_entry_point_annotation(comment: &str) -> bool {
-    comment.trim() == ENTRY_POINT_ANNOTATION
 }
 
 impl TryFrom<&mut RVParser> for RVInstructionNode {
@@ -1445,10 +1473,12 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
             | TokenType::PercentHigh
             | TokenType::PercentLow
             | TokenType::Plus(_) => Err(LexError::UnexpectedToken(Box::new(next_node))),
-            TokenType::Comment(text) if is_entry_point_annotation(text) => {
-                Err(LexError::EntryPoint(Box::new(next_node)))
-            }
-            TokenType::Comment(_) => Err(LexError::IgnoredWithoutWarning),
+            TokenType::Comment(text) => Err(match Annotation::from_comment(text) {
+                Some(annotation) => {
+                    LexError::Annotation(Box::new(With::new(annotation, next_node)))
+                }
+                None => LexError::IgnoredWithoutWarning,
+            }),
         }
     }
 }
