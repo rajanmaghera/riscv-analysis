@@ -1,5 +1,6 @@
 use super::Cfg;
 use super::Function;
+use super::NodeId;
 use super::RefCellReplacement;
 use super::RegisterSet;
 use super::Segment;
@@ -18,6 +19,8 @@ use std::rc::Rc;
 
 #[derive(Debug)]
 pub struct CfgNode {
+    /// Position of this node in the CFG that created it.
+    node_id: NodeId,
     /// Parser node that this CFG node is wrapping.
     node: RefCell<RVInstructionNode>,
     /// Is this node used as a function entry point?
@@ -59,13 +62,15 @@ pub struct CfgNode {
 
 impl CfgNode {
     #[must_use]
-    pub fn new(
+    pub(super) fn new(
+        node_id: NodeId,
         node: RVInstructionNode,
         is_function_entry: bool,
         is_program_entry: bool,
         is_address_taken: bool,
     ) -> Self {
         CfgNode {
+            node_id,
             node: RefCell::new(node),
             is_function_entry,
             is_program_entry,
@@ -77,6 +82,12 @@ impl CfgNode {
             live_out: RefCell::new(RegisterSet::new()),
             u_def: RefCell::new(RegisterSet::new()),
         }
+    }
+
+    /// The position of this node in the CFG that created it.
+    #[must_use]
+    pub fn node_id(&self) -> NodeId {
+        self.node_id
     }
 
     #[must_use]
