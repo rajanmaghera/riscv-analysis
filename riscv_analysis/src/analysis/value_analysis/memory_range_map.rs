@@ -44,6 +44,12 @@ impl MemoryRangeMap {
         }
         Value::Undefined
     }
+
+    /// The values held in any range.
+    pub fn values(&self) -> impl Iterator<Item = Value> + '_ {
+        self.ranges.values().map(|&(_, value)| value)
+    }
+
     /// Round `offset` down to a multiple of 4.
     #[must_use]
     pub fn align_down(offset: i32) -> i32 {

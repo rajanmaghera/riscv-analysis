@@ -10,6 +10,7 @@ use std::ops::Range;
 pub struct LocValueMap {
     register_map: BTreeMap<RVRegister, Value>,
     memory_range_map: MemoryRangeMap,
+    stack_pointer_escaped: bool,
 }
 
 impl Default for LocValueMap {
@@ -24,6 +25,7 @@ impl LocValueMap {
         Self {
             register_map: BTreeMap::from_iter([(RVRegister::X0, Value::Const(0))]),
             memory_range_map: MemoryRangeMap::new(),
+            stack_pointer_escaped: false,
         }
     }
 
@@ -63,9 +65,36 @@ impl LocValueMap {
         self.memory_range_map.join_range(offset_range, value);
     }
 
+    /// Record that an address in the stack was stored to memory outside the tracked stack.
+    pub fn mark_stack_pointer_escaped(&mut self) {
+        self.stack_pointer_escaped = true;
+    }
+
+    /// The value of a load from memory outside the tracked stack. It may be a stack address
+    /// if one was ever stored there.
+    #[must_use]
+    pub fn untracked_memory_value(&self) -> Value {
+        if self.stack_pointer_escaped {
+            Value::Unknown
+        } else {
+            Value::UnknownConst
+        }
+    }
+
+    /// The value of a load from an address that may be anywhere, in the tracked stack or not.
+    #[must_use]
+    pub fn any_memory_value(&self) -> Value {
+        self.memory_range_map
+            .values()
+            .fold(self.untracked_memory_value(), Value::join)
+    }
+
     pub fn dump(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
         for (reg, value) in &self.register_map {
             write!(f, "{reg} => {value};")?;
+        }
+        if self.stack_pointer_escaped {
+            write!(f, "sp escaped;")?;
         }
         self.memory_range_map.dump(f)?;
         Ok(())
@@ -84,6 +113,7 @@ impl LocValueMap {
     pub fn join(&mut self, other: &LocValueMap) {
         self.join_registers(other.register_map.iter().map(|(reg, value)| (*reg, *value)));
         self.memory_range_map.join(&other.memory_range_map);
+        self.stack_pointer_escaped |= other.stack_pointer_escaped;
     }
 }
 
@@ -102,6 +132,7 @@ impl FromIterator<(RVRegister, Value)> for LocValueMap {
                 .map(|(reg, value)| (reg, value.canonicalize()))
                 .collect(),
             memory_range_map: MemoryRangeMap::new(),
+            stack_pointer_escaped: false,
         }
     }
 }
@@ -126,6 +157,20 @@ mod jointests {
         tmp_map_b.join(&map_a);
         assert_eq!(tmp_map_b, map_a);
         assert_eq!(tmp_map_b.to_string(), "ra => 1;sp => 2;gp => 3;");
+    }
+
+    #[test]
+    fn join_keeps_an_escaped_stack_pointer_from_either_side() {
+        let mut escaped = LocValueMap::new();
+        escaped.mark_stack_pointer_escaped();
+        let kept = LocValueMap::new();
+        assert_eq!(kept.untracked_memory_value(), Value::UnknownConst);
+
+        let mut joined = kept.clone();
+        joined.join(&escaped);
+        assert_eq!(joined.untracked_memory_value(), Value::Unknown);
+        escaped.join(&kept);
+        assert_eq!(escaped.untracked_memory_value(), Value::Unknown);
     }
 
     #[test]

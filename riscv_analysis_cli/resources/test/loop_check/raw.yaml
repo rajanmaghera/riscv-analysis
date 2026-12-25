@@ -16,6 +16,7 @@
       2: !InitialStackPointer 0
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -23,6 +24,7 @@
       10: !Const 10
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   live_out:
   - 10
 - node: !IArith
@@ -43,6 +45,7 @@
       10: !Const 10
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -51,6 +54,7 @@
       11: !Const 20
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   live_in:
   - 10
   live_out:
@@ -74,6 +78,7 @@
       11: !Const 20
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -83,6 +88,7 @@
       12: !Const 30
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   live_in:
   - 10
   live_out:
@@ -106,6 +112,7 @@
       12: !Const 30
     memory_range_map:
       ranges: {}
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -131,6 +138,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 10
   live_out:
@@ -171,6 +179,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -196,6 +205,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 10
   live_out:
@@ -234,6 +244,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -259,6 +270,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 10
   - 17
@@ -298,6 +310,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -323,6 +336,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   live_out:
   - 17
 - node: !Basic
@@ -356,6 +370,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -381,6 +396,7 @@
         -2147483648:
         - 0
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 17
 - node: !IArith
@@ -438,6 +454,7 @@
         -2147483648:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -477,6 +494,7 @@
         -2147483648:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -563,6 +581,7 @@
         -2147483648:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -608,6 +627,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -699,6 +719,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -744,6 +765,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -840,6 +862,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -885,6 +908,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -977,6 +1001,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1022,6 +1047,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1112,6 +1138,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1160,6 +1187,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1252,6 +1280,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1300,6 +1329,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1392,6 +1422,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1440,6 +1471,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1534,6 +1566,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1582,6 +1615,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1677,6 +1711,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1725,6 +1760,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1819,6 +1855,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -1867,6 +1904,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -1961,6 +1999,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2009,6 +2048,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2104,6 +2144,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2152,6 +2193,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2246,6 +2288,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2294,6 +2337,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2389,6 +2433,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2434,6 +2479,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2524,6 +2570,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2569,6 +2616,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2660,6 +2708,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2705,6 +2754,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2
@@ -2795,6 +2845,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   val_out:
     register_map:
       0: !Const 0
@@ -2840,6 +2891,7 @@
         0:
         - 2147483647
         - UnknownConst
+    stack_pointer_escaped: false
   live_in:
   - 1
   - 2

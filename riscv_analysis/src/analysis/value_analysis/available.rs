@@ -72,10 +72,11 @@ impl GenerationPass for AvailableValuePass {
                 symbolically_execute(&mut val_out, &node.node());
 
                 if node.calls_to().is_some() || node.is_indirect_call() {
+                    let returned = val_out.untracked_memory_value();
                     val_out.join_registers(
                         RVRegister::caller_saved_set()
                             .into_iter()
-                            .map(|r| (r, Value::UnknownConst)),
+                            .map(|r| (r, returned)),
                     );
                     match val_in.get(&Location::Register(RVRegister::stack_pointer())) {
                         _ if !assumed(Assumption::CallClobbersBelowSp) => {}
