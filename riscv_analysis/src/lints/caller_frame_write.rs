@@ -1,5 +1,5 @@
 use crate::analysis::{Location, Value};
-use crate::cfg::{Cfg, Segment};
+use crate::cfg::{Cfg, CfgNode, Segment};
 use crate::parser::MemoryAccess;
 use crate::passes::{DiagnosticBuilder, DiagnosticCertainty, DiagnosticManager, LintPass};
 
@@ -22,6 +22,16 @@ impl Default for CallerFrameWritePass {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Whether this pass reports the store at `node` because its address may be
+/// derived from sp by an offset that is not known.
+pub(super) fn may_write_caller_frame(node: &CfgNode) -> bool {
+    !node.functions().is_empty()
+        && node.node().store_access().is_some_and(|access| {
+            access.imm.is_some()
+                && node.real_val_in().get(&Location::Register(access.base)) == Value::Unknown
+        })
 }
 
 impl LintPass for CallerFrameWritePass {

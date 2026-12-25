@@ -2,19 +2,89 @@
   "diagnostics": [
     {
       "file": "sample/analysis-limit.s",
+      "title": "Store may overwrite a value saved on the stack",
+      "description": "The analysis cannot work out the address of this store, so it assumes that values saved on the stack may have changed. Checks that depend on them may be wrong or missing.",
+      "level": "Info",
+      "range": {
+        "start": {
+          "line": 11,
+          "column": 4,
+          "raw": 291
+        },
+        "end": {
+          "line": 11,
+          "column": 20,
+          "raw": 307
+        }
+      },
+      "related": [
+        {
+          "file": "sample/analysis-limit.s",
+          "description": "Value saved here",
+          "range": {
+            "start": {
+              "line": 5,
+              "column": 4,
+              "raw": 191
+            },
+            "end": {
+              "line": 5,
+              "column": 19,
+              "raw": 206
+            }
+          }
+        },
+        {
+          "file": "sample/analysis-limit.s",
+          "description": "Read back here",
+          "range": {
+            "start": {
+              "line": 14,
+              "column": 4,
+              "raw": 351
+            },
+            "end": {
+              "line": 14,
+              "column": 19,
+              "raw": 366
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 28,
+          "column": 9,
+          "raw": 750
+        },
+        "end": {
+          "line": 28,
+          "column": 11,
+          "raw": 752
+        }
+      }
+    },
+    {
+      "file": "sample/analysis-limit.s",
       "title": "Stack pointer cannot be tracked from here",
       "description": "This instruction sets sp to a value that the analysis cannot work out. Until sp is restored, checks of the stack and of saved registers may be wrong or missing.",
       "level": "Info",
       "range": {
         "start": {
-          "line": 12,
+          "line": 38,
           "column": 4,
-          "raw": 249
+          "raw": 958
         },
         "end": {
-          "line": 12,
+          "line": 38,
           "column": 19,
-          "raw": 264
+          "raw": 973
         }
       }
     },
@@ -25,14 +95,14 @@
       "level": "Warning",
       "range": {
         "start": {
-          "line": 14,
+          "line": 40,
           "column": 9,
-          "raw": 294
+          "raw": 1003
         },
         "end": {
-          "line": 14,
+          "line": 40,
           "column": 11,
-          "raw": 296
+          "raw": 1005
         }
       }
     },
@@ -43,14 +113,14 @@
       "level": "Info",
       "range": {
         "start": {
-          "line": 24,
+          "line": 50,
           "column": 4,
-          "raw": 471
+          "raw": 1180
         },
         "end": {
-          "line": 24,
+          "line": 50,
           "column": 19,
-          "raw": 486
+          "raw": 1195
         }
       }
     },
@@ -61,16 +131,70 @@
       "level": "Warning",
       "range": {
         "start": {
-          "line": 27,
+          "line": 53,
           "column": 4,
-          "raw": 529
+          "raw": 1238
         },
         "end": {
-          "line": 27,
+          "line": 53,
           "column": 7,
-          "raw": 532
+          "raw": 1241
         }
       }
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Store may write into the caller's stack frame",
+      "description": "This store's address may be derived from sp, but its offset from sp's value at the start of the function is not known, so it may write into the caller's stack frame.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 64,
+          "column": 4,
+          "raw": 1468
+        },
+        "end": {
+          "line": 64,
+          "column": 20,
+          "raw": 1484
+        }
+      }
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Callee saved register may not be restored",
+      "description": "Registers s0 is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 69,
+          "column": 4,
+          "raw": 1567
+        },
+        "end": {
+          "line": 69,
+          "column": 7,
+          "raw": 1570
+        }
+      },
+      "related": [
+        {
+          "file": "sample/analysis-limit.s",
+          "description": "s0 may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 67,
+              "column": 4,
+              "raw": 1527
+            },
+            "end": {
+              "line": 67,
+              "column": 19,
+              "raw": 1542
+            }
+          }
+        }
+      ]
     }
   ]
 }
