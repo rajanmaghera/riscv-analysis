@@ -262,6 +262,14 @@ mod tests {
     }
 
     #[test]
+    fn auipc_result_is_an_unknown_constant() {
+        let map = execute("li a0, 5\nauipc a0, 1\nauipc a1, 0x12345\n");
+        for reg in [RVRegister::X10, RVRegister::X11] {
+            assert_eq!(map.get(&Location::Register(reg)), Value::UnknownConst);
+        }
+    }
+
+    #[test]
     fn word_instructions_compute_like_their_32_bit_versions() {
         let map = execute(
             "li t0, -8\nli t1, 2\naddiw a0, t0, 3\naddw a1, t0, t0\nslliw a2, t0, 1\n\
