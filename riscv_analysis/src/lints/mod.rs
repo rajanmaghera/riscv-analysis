@@ -7,6 +7,9 @@ pub use jump_to_data::*;
 mod overlapping_function;
 pub use overlapping_function::*;
 
+mod jump_into_function;
+pub use jump_into_function::*;
+
 mod control_flow;
 pub use control_flow::*;
 

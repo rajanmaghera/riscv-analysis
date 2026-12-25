@@ -312,6 +312,13 @@ fn bad_func_control() {
 }
 
 #[test]
+fn jump_into_function() {
+    let asm = PathBuf::from("./sample/jump-into-function.s");
+    let out = PathBuf::from("./sample/jump-into-function.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn bad_func_leaf_s0() {
     // s0 is overwritten on one path and not restored.
     let asm = PathBuf::from("./sample/bad-func-leaf-s0.s");
