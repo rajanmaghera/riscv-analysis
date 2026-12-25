@@ -2,6 +2,24 @@
   "diagnostics": [
     {
       "file": "sample/unaligned-frame-restore.s",
+      "title": "Stack access is misaligned",
+      "description": "This accesses 4 bytes at offset -6 from sp's value at the start of the function, which is not aligned to the size of the access.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 4,
+          "raw": 230
+        },
+        "end": {
+          "line": 10,
+          "column": 18,
+          "raw": 244
+        }
+      }
+    },
+    {
+      "file": "sample/unaligned-frame-restore.s",
       "title": "Stack pointer is misaligned",
       "description": "sp must move in multiples of 4 bytes before a call, but it has moved by -10 bytes",
       "level": "Error",
@@ -15,6 +33,24 @@
           "line": 14,
           "column": 10,
           "raw": 298
+        }
+      }
+    },
+    {
+      "file": "sample/unaligned-frame-restore.s",
+      "title": "Stack access is misaligned",
+      "description": "This accesses 4 bytes at offset -6 from sp's value at the start of the function, which is not aligned to the size of the access.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 15,
+          "column": 4,
+          "raw": 303
+        },
+        "end": {
+          "line": 15,
+          "column": 18,
+          "raw": 317
         }
       }
     },

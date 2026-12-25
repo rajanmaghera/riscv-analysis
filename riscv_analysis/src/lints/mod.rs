@@ -31,5 +31,8 @@ pub use analysis_limit::*;
 mod caller_frame_write;
 pub use caller_frame_write::*;
 
+mod misaligned_stack_access;
+pub use misaligned_stack_access::*;
+
 mod stack_below_sp;
 pub use stack_below_sp::*;
