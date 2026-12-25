@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/jump-into-function.s",
+      "title": "Jump to the middle of a function",
+      "description": "This jumps past the start of function count_down from outside it. The start of the function, which may set up its stack frame or save registers, does not run.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 4,
+          "column": 1,
+          "raw": 111
+        },
+        "end": {
+          "line": 4,
+          "column": 14,
+          "raw": 124
+        }
+      },
+      "related": [
+        {
+          "file": "sample/jump-into-function.s",
+          "description": "Function count_down starts here",
+          "range": {
+            "start": {
+              "line": 9,
+              "column": 1,
+              "raw": 157
+            },
+            "end": {
+              "line": 9,
+              "column": 15,
+              "raw": 171
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
