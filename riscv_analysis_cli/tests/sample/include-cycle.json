@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "./sample/include-cycle-other.s",
+      "title": "Cyclic dependency",
+      "description": "There is a cyclic dependency between files.\n\nThis is likely due to a file importing itself or a file importing a file that imports it.Please remove the cyclic dependency to fix this error.\n            ",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 0,
+          "column": 9,
+          "raw": 9
+        },
+        "end": {
+          "line": 0,
+          "column": 36,
+          "raw": 36
+        }
+      }
+    }
+  ]
+}

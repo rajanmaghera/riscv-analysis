@@ -247,6 +247,8 @@ impl IOFileReader {
             let parent = parent.parent().ok_or(FileReaderError::InvalidPath)?;
             Ok(parent
                 .join(path)
+                .canonicalize()
+                .map_err(|err| FileReaderError::IOErr(err.to_string()))?
                 .to_str()
                 .ok_or(FileReaderError::InvalidPath)?
                 .to_owned())
@@ -281,19 +283,13 @@ impl FileReader for IOFileReader {
 
         let uuid = uuid::Uuid::new_v4();
         self.base_file.get_or_insert(uuid);
-        if self
-            .files
-            .insert(
-                uuid,
-                LoadedFile {
-                    path: path.clone(),
-                    text: text.clone(),
-                },
-            )
-            .is_some()
-        {
-            return Err(FileReaderError::FileAlreadyRead(path));
-        }
+        self.files.insert(
+            uuid,
+            LoadedFile {
+                path,
+                text: text.clone(),
+            },
+        );
 
         Ok((uuid, text))
     }

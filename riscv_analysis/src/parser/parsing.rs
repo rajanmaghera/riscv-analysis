@@ -173,6 +173,11 @@ impl<T: FileReader> RVFileParser<T> {
                         include_strings.insert(*path.clone());
                         if !ignore_imports {
                             match self.reader.import_file(path.get(), Some(path.file())) {
+                                Ok((new_uuid, _)) if self.is_being_parsed(new_uuid) => {
+                                    errors.push(ParseError::CyclicDependency(Box::new(
+                                        path.token().clone(),
+                                    )));
+                                }
                                 Ok((new_uuid, new_text)) => {
                                     self.lexer_stack
                                         .push(RVParser::new(RVLexer::new(new_text, new_uuid)));
@@ -195,6 +200,15 @@ impl<T: FileReader> RVFileParser<T> {
             extra_labels,
             include_strings,
         })
+    }
+
+    /// Whether `file` has the same name as a file that is still being parsed:
+    /// the current one, or one that includes it.
+    fn is_being_parsed(&self, file: Uuid) -> bool {
+        let name = self.reader.get_filename(file);
+        self.lexer_stack
+            .iter()
+            .any(|parser| self.reader.get_filename(parser.lexer.source_id) == name)
     }
 
     fn lexer(&mut self) -> Option<&mut RVParser> {

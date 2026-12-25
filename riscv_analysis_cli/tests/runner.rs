@@ -213,6 +213,13 @@ fn float_instructions_affect_integer_registers() {
 }
 
 #[test]
+fn files_that_include_each_other_are_reported() {
+    let asm = PathBuf::from("./sample/include-cycle.s");
+    let out = PathBuf::from("./sample/include-cycle.json");
+    run_test_with_args(asm, out, &["--all-files"]);
+}
+
+#[test]
 fn undefined_calls_can_be_external() {
     // Without the flag, the call to puts_line is a "Labels not defined" error.
     let asm = PathBuf::from("./sample/undefined-call-external.s");
