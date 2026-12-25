@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/address-taken-label.s",
+      "title": "Unreachable line of code",
+      "description": "There is no path to this instruction.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 22,
+          "column": 4,
+          "raw": 272
+        },
+        "end": {
+          "line": 22,
+          "column": 7,
+          "raw": 275
+        }
+      }
+    }
+  ]
+}

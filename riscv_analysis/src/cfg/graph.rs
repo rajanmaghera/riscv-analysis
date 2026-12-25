@@ -171,10 +171,16 @@ impl Cfg {
             }
 
             let is_function_entry = node.label_names().any(|label| call_names.contains(label));
+            let is_address_taken = node.label_names().any(|label| load_names.contains(label));
 
             let current_labels = node.label_names().cloned().collect::<HashSet<_>>();
 
-            let new_node = Rc::new(CfgNode::new(node, is_function_entry, is_program_entry));
+            let new_node = Rc::new(CfgNode::new(
+                node,
+                is_function_entry,
+                is_program_entry,
+                is_address_taken,
+            ));
 
             for label in current_labels {
                 labels.insert(label.to_string(), Rc::clone(&new_node));

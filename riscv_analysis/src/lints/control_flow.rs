@@ -9,7 +9,8 @@ use std::rc::Rc;
 /// This pass checks for the following control flow issues:
 /// - A function is entered through the first line of code (Why?).
 /// - A function is entered through an jump that is not a function call.
-/// - Any code that has no previous nodes, i.e. is unreachable.
+/// - Any code that has no previous nodes, i.e. is unreachable. Code whose
+///   address is loaded is not reported, as an indirect jump may reach it.
 #[non_exhaustive]
 pub struct ControlFlowPass;
 impl ControlFlowPass {
@@ -69,6 +70,7 @@ impl LintPass for ControlFlowPass {
                     }
                 }
             } else if !node.is_program_entry()
+                && !node.is_address_taken()
                 && cfg.get_prevs(node.as_ref()).len() == 0
                 && node.segment() == Segment::Text
             {
@@ -185,6 +187,50 @@ mod tests {
         let lints = run_pass(input);
 
         assert_eq!(lints.len(), 0);
+    }
+
+    #[test]
+    fn code_whose_address_is_loaded_is_not_unreachable() {
+        let input = "\
+            main:                      \n\
+                la     t0, handler     \n\
+                csrrw  zero, utvec, t0 \n\
+                addi   a7, zero, 10    \n\
+                ecall                  \n\
+            handler:                   \n\
+                csrrw  t0, uscratch, t0 \n\
+                addi   t0, t0, 1       \n\
+                csrrw  t0, uscratch, t0 \n\
+                uret                   \n";
+
+        let lints = run_pass(input);
+
+        assert_eq!(lints.len(), 0);
+    }
+
+    #[test]
+    fn code_whose_address_is_not_loaded_is_unreachable() {
+        let input = "\
+            main:                      \n\
+                la     t0, handler     \n\
+                jr     t0              \n\
+            other:                     \n\
+                addi   a0, a0, 1       \n\
+                ret                    \n\
+            handler:                   \n\
+                addi   a0, a0, 2       \n\
+                j      done            \n\
+                addi   a0, a0, 3       \n\
+            done:                      \n\
+                ret                    \n";
+
+        let lints = run_pass(input);
+
+        assert_eq!(lints.len(), 2);
+        assert_eq!(lints[0].get_error_code(), "unreachable-code");
+        assert_eq!(lints[0].raw_text(), "addi   a0, a0, 1");
+        assert_eq!(lints[1].get_error_code(), "unreachable-code");
+        assert_eq!(lints[1].raw_text(), "addi   a0, a0, 3");
     }
 
     #[test]
