@@ -65,7 +65,7 @@ const FLOAT_THREE_SOURCES: [&str; 8] = [
     "fmadd.s", "fmadd.d", "fmsub.s", "fmsub.d", "fnmadd.s", "fnmadd.d", "fnmsub.s", "fnmsub.d",
 ];
 
-const FIXED: [(&str, &[&str]); 46] = [
+const FIXED: [(&str, &[&str]); 49] = [
     ("nop", &["IArith addi rd=zero rs1=zero imm=0"]),
     ("ret", &["JumpLinkR jalr rd=zero rs1=ra imm=0"]),
     ("mv a0, a1", &["Arith add rd=a0 rs1=a1 rs2=zero"]),
@@ -95,6 +95,9 @@ const FIXED: [(&str, &[&str]); 46] = [
     ("call sym", &["JumpLink jal rd=ra name=sym"]),
     ("j sym", &["JumpLink jal rd=zero name=sym"]),
     ("b sym", &["JumpLink jal rd=zero name=sym"]),
+    ("jalr a0", &["JumpLinkR jalr rd=ra rs1=a0 imm=0"]),
+    ("jalr a0, 4", &["JumpLinkR jalr rd=ra rs1=a0 imm=4"]),
+    ("jalr a0, a1, 4", &["JumpLinkR jalr rd=a0 rs1=a1 imm=4"]),
     ("jr a0", &["JumpLinkR jalr rd=zero rs1=a0 imm=0"]),
     ("jalr a0, 4(a1)", &["JumpLinkR jalr rd=a0 rs1=a1 imm=4"]),
     ("jalr a0, (a1)", &["JumpLinkR jalr rd=a0 rs1=a1 imm=0"]),
@@ -288,6 +291,10 @@ fn memory_cases() -> Vec<Case> {
             &[format!("Load {m} rd=a0 rs1=a1 imm=0")],
         ));
         cases.push(Case::new(
+            format!("{m} a0, 12"),
+            &[format!("Load {m} rd=a0 rs1=zero imm=12")],
+        ));
+        cases.push(Case::new(
             format!("{m} a0, sym"),
             &[
                 "LoadAddr la rd=a0 name=sym".to_string(),
@@ -305,6 +312,10 @@ fn memory_cases() -> Vec<Case> {
         cases.push(Case::new(
             format!("{m} a0, (a1)"),
             &[format!("Store {m} rs1=a1 rs2=a0 imm=0")],
+        ));
+        cases.push(Case::new(
+            format!("{m} a0, 12"),
+            &[format!("Store {m} rs1=zero rs2=a0 imm=12")],
         ));
         cases.push(Case::new(
             format!("{m} a0, sym, t0"),
@@ -448,29 +459,6 @@ fn next_line_is_parsed_after_every_form() {
 }
 
 #[test]
-fn jalr_with_separate_operands() {
-    for (text, expected) in [
-        ("jalr a0\n", "JumpLinkR jalr rd=ra rs1=a0 imm=0"),
-        ("jalr a0, 4\n", "JumpLinkR jalr rd=ra rs1=a0 imm=4"),
-        ("jalr a0, a1, 4\n", "JumpLinkR jalr rd=a0 rs1=a1 imm=4"),
-    ] {
-        assert_eq!(parse(text), [expected], "{text}");
-    }
-}
-
-#[test]
-fn memory_access_at_an_absolute_address() {
-    for m in LOAD {
-        let expected = format!("Load {m} rd=a0 rs1=zero imm=12");
-        assert_eq!(parse(&format!("{m} a0, 12\n")), [expected]);
-    }
-    for m in STORE {
-        let expected = format!("Store {m} rs1=zero rs2=a0 imm=12");
-        assert_eq!(parse(&format!("{m} a0, 12\n")), [expected]);
-    }
-}
-
-#[test]
 fn wrong_today_nodes() {
     for case in fixed_cases(&WRONG_NODE) {
         let text = &case.text;
@@ -479,22 +467,8 @@ fn wrong_today_nodes() {
 }
 
 #[test]
-fn wrong_today_last_line_without_a_newline_is_dropped() {
-    for text in ["jalr a0", "jalr a0, 4", "lw a0, 12", "sw a0, 12"] {
-        assert_eq!(parse(text), Vec::<String>::new(), "{text}");
-    }
-}
-
-#[test]
-fn wrong_today_jalr_text() {
-    assert_eq!(raw_texts("jalr a0, a1, 4\n"), ["jalr a0, a1"]);
-    assert_eq!(raw_texts("jalr a0\n"), ["jalr a0\n"]);
-    assert_eq!(raw_texts("jalr a0 # comment\n"), ["jalr a0 # comment"]);
-}
-
-#[test]
-fn wrong_today_jalr_ignores_an_invalid_operand() {
-    let expected = ["JumpLinkR jalr rd=ra rs1=a0 imm=0"];
+fn jalr_rejects_an_invalid_operand() {
+    let expected = ["error: Expected REGISTER or IMMEDIATE or LPAREN, found SYMBOL(sym)"];
     assert_eq!(parse("jalr a0, sym\n"), expected);
 }
 
@@ -507,11 +481,15 @@ fn labels_go_to_the_first_node_of_an_expansion() {
 }
 
 #[test]
-fn wrong_today_missing_operand_skips_the_next_line() {
-    let nodes = parse("add a0, a1\nadd t0, t1, t2\nnop\n");
-    let expected = [
-        "IArith addi rd=zero rs1=zero imm=0",
-        "error: Expected REGISTER, found NEWLINE",
-    ];
-    assert_eq!(nodes, expected);
+fn next_line_is_parsed_after_a_missing_operand() {
+    let next = "Arith add rd=t0 rs1=t1 rs2=t2";
+    for (text, error) in [
+        ("add a0, a1", "error: Expected REGISTER, found NEWLINE"),
+        ("addi a0, a1", "error: Expected IMMEDIATE, found NEWLINE"),
+        ("j", "error: Expected LABEL, found NEWLINE"),
+        (".globl", "error: Expected LABEL, found NEWLINE"),
+    ] {
+        let nodes = parse(&format!("{text}\nadd t0, t1, t2\n"));
+        assert_eq!(nodes, [next, error], "{text}");
+    }
 }
