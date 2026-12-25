@@ -1,0 +1,130 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unexpected token",
+      "description": "Unexpected token.\n\nThis token was not expected here. This is likely a typo or an unsupported item.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 7,
+          "column": 17,
+          "raw": 92
+        },
+        "end": {
+          "line": 7,
+          "column": 29,
+          "raw": 104
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 7,
+          "raw": 113
+        },
+        "end": {
+          "line": 8,
+          "column": 9,
+          "raw": 115
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unexpected token",
+      "description": "Unexpected token.\n\nThis token was not expected here. This is likely a typo or an unsupported item.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 12,
+          "raw": 118
+        },
+        "end": {
+          "line": 8,
+          "column": 24,
+          "raw": 130
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 7,
+          "raw": 138
+        },
+        "end": {
+          "line": 9,
+          "column": 9,
+          "raw": 140
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unexpected token",
+      "description": "Unexpected token.\n\nThis token was not expected here. This is likely a typo or an unsupported item.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 12,
+          "raw": 143
+        },
+        "end": {
+          "line": 9,
+          "column": 13,
+          "raw": 144
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 7,
+          "raw": 152
+        },
+        "end": {
+          "line": 10,
+          "column": 9,
+          "raw": 154
+        }
+      }
+    },
+    {
+      "file": "sample/invalid-label-offset.s",
+      "title": "Unexpected token",
+      "description": "Unexpected token.\n\nThis token was not expected here. This is likely a typo or an unsupported item.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 10,
+          "column": 12,
+          "raw": 157
+        },
+        "end": {
+          "line": 10,
+          "column": 13,
+          "raw": 158
+        }
+      }
+    }
+  ]
+}

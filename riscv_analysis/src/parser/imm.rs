@@ -118,10 +118,10 @@ impl FromStr for Imm {
         let s = s.to_lowercase();
         let s = s.as_str();
         let s = s.trim();
-        let (s, mul) = if let Some(stripped) = s.strip_prefix('-') {
-            (stripped, -1)
+        let (s, negative) = if let Some(stripped) = s.strip_prefix('-') {
+            (stripped, true)
         } else {
-            (s, 1)
+            (s, false)
         };
 
         if s == "zero" {
@@ -132,7 +132,7 @@ impl FromStr for Imm {
             }
             match u32::from_str_radix(stripped, 16) {
                 #[allow(clippy::cast_possible_wrap)]
-                Ok(i) => Ok(Imm::new(mul * i as i32)),
+                Ok(i) => Ok(Imm::new(if negative { i.wrapping_neg() } else { i } as i32)),
                 Err(_) => Err(()),
             }
         } else if let Some(stripped) = s.strip_prefix("0b") {
@@ -141,7 +141,7 @@ impl FromStr for Imm {
             }
             match u32::from_str_radix(stripped, 2) {
                 #[allow(clippy::cast_possible_wrap)]
-                Ok(i) => Ok(Imm::new(mul * i as i32)),
+                Ok(i) => Ok(Imm::new(if negative { i.wrapping_neg() } else { i } as i32)),
                 Err(_) => Err(()),
             }
         } else {
@@ -149,7 +149,7 @@ impl FromStr for Imm {
                 return Err(());
             }
             let mut st = String::new();
-            if mul == -1 {
+            if negative {
                 st.push('-');
             }
             st.push_str(s);
@@ -283,5 +283,10 @@ mod test {
     fn i32_min() {
         assert_eq!(Imm::from_str("-2147483648"), Ok(Imm::new(i32::MIN)));
         assert_eq!(Imm::from_str("0x80000000"), Ok(Imm::new(i32::MIN)));
+        assert_eq!(Imm::from_str("-0x80000000"), Ok(Imm::new(i32::MIN)));
+        assert_eq!(
+            Imm::from_str("-0b10000000000000000000000000000000"),
+            Ok(Imm::new(i32::MIN))
+        );
     }
 }

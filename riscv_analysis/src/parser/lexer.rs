@@ -490,7 +490,7 @@ impl RVLexer {
     }
 
     /// Lex the offset in an expression like `%hi(label+43)`.
-    fn lex_label_offset(&mut self) -> Option<RVToken> {
+    fn lex_label_offset(&mut self) -> Option<Result<RVToken, LexError>> {
         let start = self.get_pos();
         self.consume_char();
         let mut number_str = String::new();
@@ -504,16 +504,24 @@ impl RVLexer {
             self.consume_char();
         }
 
-        assert_ne!(number_str, "");
-
-        let number = u32::from_str(number_str.as_str()).unwrap();
         let end = self.get_pos();
-        Some(RVToken::new(
-            TokenType::Plus(number),
-            self.get_between(start.raw_index(), end.raw_index())?,
-            Range::new(start, end),
-            self.source_id,
-        ))
+        let text = self.get_between(start.raw_index(), end.raw_index())?;
+        let range = Range::new(start, end);
+
+        Some(match u32::from_str(&number_str) {
+            Ok(number) => Ok(RVToken::new(
+                TokenType::Plus(number),
+                text,
+                range,
+                self.source_id,
+            )),
+            Err(_) => Err(LexError::UnexpectedToken(Box::new(RVToken::new(
+                TokenType::Symbol(text.clone()),
+                text,
+                range,
+                self.source_id,
+            )))),
+        })
     }
 
     fn lex_symbol_or_label(&mut self) -> Option<Result<RVToken, LexError>> {
@@ -585,7 +593,7 @@ impl Iterator for RVLexer {
             '"' => self.lex_string()?,
             '\'' => self.lex_char()?,
             '%' => self.lex_relocation_operator(),
-            '+' => Ok(self.lex_label_offset()?),
+            '+' => self.lex_label_offset()?,
             _ => self.lex_symbol_or_label()?,
         };
 
@@ -697,6 +705,26 @@ mod tests {
                 TokenType::Symbol("-222".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn lex_label_offset() {
+        assert_eq!(
+            tokenize("x+4294967295"),
+            vec![TokenType::Symbol("x".to_owned()), TokenType::Plus(u32::MAX),]
+        );
+    }
+
+    #[test]
+    fn lex_invalid_label_offset() {
+        for offset in ["+4294967296", "+99999999999", "+"] {
+            let tokens = tokenize_err(format!("x{offset}\nret"));
+            assert_eq!(tokens.len(), 4);
+            let Err(LexError::UnexpectedToken(token)) = &tokens[1] else {
+                panic!("{offset} should be an unexpected token");
+            };
+            assert_eq!(token.raw_text(), offset);
+        }
     }
 
     #[test]

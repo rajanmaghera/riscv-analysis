@@ -206,6 +206,13 @@ fn section_directive_switches_segment_by_name() {
 }
 
 #[test]
+fn invalid_label_offsets_are_parse_errors() {
+    let asm = PathBuf::from("./sample/invalid-label-offset.s");
+    let out = PathBuf::from("./sample/invalid-label-offset.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn float_instructions_affect_integer_registers() {
     let asm = PathBuf::from("./sample/float-instructions.s");
     let out = PathBuf::from("./sample/float-instructions.json");
