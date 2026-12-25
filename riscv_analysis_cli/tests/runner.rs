@@ -107,6 +107,18 @@ fn sample() {
 }
 
 #[test]
+fn debug_output_covers_the_whole_stack_range() {
+    let out = rva_bin()
+        .args(["lint", "--debug", "./sample/bad-func-control.s"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    assert!(stdout.contains("R+[0x80000000]"), "{stdout}");
+}
+
+#[test]
 fn use_before_assignment_in_entry_instruction() {
     // The function's first instruction reads t0, which nothing defined.
     let asm = PathBuf::from("./sample/use-before-assignment-entry.s");
