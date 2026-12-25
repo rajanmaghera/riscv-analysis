@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::worklist::Worklist;
 use crate::analysis::assumptions::{assumed, Assumption};
 use crate::analysis::{symbolically_execute, LocValueMap, Location, MemoryRangeMap, Value};
-use crate::cfg::CfgNode;
+use crate::cfg::{environment_in_outs, CfgNode, RegisterSet};
 use crate::gen::FunctionMarkupPass;
 use crate::parser::RVRegister;
 use crate::parser::{HasRegisterSets, InstructionProperties, RegisterProperties};
@@ -18,6 +18,16 @@ fn will_maybe_not_halt(node: &CfgNode, map: &LocValueMap) -> bool {
     } else {
         true
     }
+}
+
+/// The registers an ecall may write, given the values before it.
+fn ecall_results(map: &LocValueMap) -> RegisterSet {
+    let known = match map.get(&Location::Register(RVRegister::ecall_type())) {
+        Value::Undefined => Some(RegisterSet::new()),
+        Value::Const(call_num) => environment_in_outs(call_num).map(|(_, results)| results),
+        _ => None,
+    };
+    known.unwrap_or_else(|| [RVRegister::X10, RVRegister::X11].into_iter().collect())
 }
 
 fn get_join_elements_for_function_entry_instructions() -> LocValueMap {
@@ -97,6 +107,14 @@ impl GenerationPass for AvailableValuePass {
                         }
                         _ => {}
                     }
+                }
+
+                if node.is_ecall() {
+                    val_out.join_registers(
+                        ecall_results(&val_in)
+                            .into_iter()
+                            .map(|r| (r, Value::UnknownConst)),
+                    );
                 }
 
                 if node.might_terminate() && will_maybe_not_halt(&node, &val_out) {

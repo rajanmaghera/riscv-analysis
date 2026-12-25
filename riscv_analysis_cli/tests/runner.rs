@@ -124,6 +124,13 @@ fn spill_one_word_below_sp_is_clobbered_by_call() {
 }
 
 #[test]
+fn ecall_result_is_not_the_old_value() {
+    let asm = PathBuf::from("./sample/ecall-result.s");
+    let out = PathBuf::from("./sample/ecall-result.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn function_before_print_ecall_is_marked_once() {
     // The print ecall in main does not exit, so its edge is promoted and
     // functions are marked again. That used to leave the old copy of `fn`
