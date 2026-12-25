@@ -1,10 +1,9 @@
 use std::collections::HashSet;
-use std::fmt::Display;
 
 use super::{
-    ArithType, BasicType, BranchType, CsrIType, CsrImm, CsrType, DirectiveToken, IArithType,
-    IgnoreType, Imm, JumpLinkRType, JumpLinkType, LabelStringToken, LoadType, Position, PseudoType,
-    RVRegister, Range, RawToken, StoreType, With,
+    ArithType, BasicType, BranchType, CsrIType, CsrImm, CsrType, IArithType, Imm, JumpLinkRType,
+    JumpLinkType, LabelStringToken, LoadType, Position, PseudoType, RVRegister, Range, RawToken,
+    StoreType, With,
 };
 use crate::cfg::Segment;
 use serde::{Deserialize, Serialize};
@@ -51,16 +50,6 @@ pub struct IArith {
     pub labels: HashSet<LabelStringToken>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Label {
-    pub name: LabelStringToken,
-    #[serde(skip)]
-    pub key: Uuid,
-    #[serde(skip, default = "empty_token")]
-    pub token: RawToken,
-    pub segment: Segment,
-    pub labels: HashSet<LabelStringToken>,
-}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JumpLink {
     pub inst: With<JumpLinkType>,
@@ -141,76 +130,6 @@ pub struct Store {
     pub labels: HashSet<LabelStringToken>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Copy, Serialize, Deserialize)]
-pub enum DataType {
-    Byte,
-    Half,
-    Word,
-    Double,
-    Dword,
-    Float,
-}
-
-impl Display for DataType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DataType::Byte => write!(f, "byte"),
-            DataType::Half => write!(f, "half"),
-            DataType::Word => write!(f, "word"),
-            DataType::Double => write!(f, "double"),
-            DataType::Dword => write!(f, "dword"),
-            DataType::Float => write!(f, "float"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DirectiveType {
-    Include(With<String>),
-    Align(With<Imm>),
-    Ascii { text: With<String>, null_term: bool },
-    DataSection,
-    TextSection,
-    Data(DataType, Vec<With<Imm>>),
-    Space(With<Imm>),
-    Global(LabelStringToken),
-    Other,
-}
-
-impl Display for DirectiveType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DirectiveType::Other => write!(f, "directive"),
-            DirectiveType::Global(s) => write!(f, "global {s}"),
-            DirectiveType::Include(s) => write!(f, "include {s}"),
-            DirectiveType::Align(i) => write!(f, "align {}", i.get()),
-            DirectiveType::Ascii { text, .. } => {
-                write!(f, "ascii \"{text}\"")
-            }
-            DirectiveType::DataSection => write!(f, ".data"),
-            DirectiveType::TextSection => write!(f, ".text"),
-            DirectiveType::Data(dt, data) => {
-                write!(f, "{dt} ")?;
-                for d in data {
-                    write!(f, "{}, ", d.get())?;
-                }
-                Ok(())
-            }
-            DirectiveType::Space(i) => write!(f, "space {}", i.get()),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Directive {
-    pub dir_token: With<DirectiveToken>,
-    pub dir: DirectiveType,
-    #[serde(skip)]
-    pub key: Uuid,
-    #[serde(skip, default = "empty_token")]
-    pub token: RawToken,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Csr {
     pub inst: With<CsrType>,
@@ -240,45 +159,10 @@ pub struct CsrI {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Ignore {
-    pub inst: With<IgnoreType>,
-    #[serde(skip)]
-    pub key: Uuid,
-    #[serde(skip, default = "empty_token")]
-    pub token: RawToken,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoadAddr {
     pub inst: With<PseudoType>,
     pub rd: With<RVRegister>,
     pub name: LabelStringToken,
-    #[serde(skip)]
-    pub key: Uuid,
-    #[serde(skip, default = "empty_token")]
-    pub token: RawToken,
-    pub segment: Segment,
-    pub labels: HashSet<LabelStringToken>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FuncEntry {
-    #[serde(skip)]
-    pub file: Uuid,
-    #[serde(skip)]
-    pub key: Uuid,
-    #[serde(skip, default = "empty_token")]
-    pub token: RawToken,
-    #[serde(skip)]
-    pub is_interrupt_handler: bool,
-    pub segment: Segment,
-    pub labels: HashSet<LabelStringToken>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProgramEntry {
-    #[serde(skip)]
-    pub file: Uuid,
     #[serde(skip)]
     pub key: Uuid,
     #[serde(skip, default = "empty_token")]
