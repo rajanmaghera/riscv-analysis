@@ -267,4 +267,31 @@ mod tests {
         let (_, text) = reader.import_file("lib/b#1.s", Some(main)).unwrap();
         assert_eq!(text, "nop\n");
     }
+
+    #[test]
+    fn files_that_include_each_other_are_reported() {
+        let reader = reader_for(&[
+            ("file:///main.s", ".include \"a.s\"\n"),
+            ("file:///a.s", ".include \"b.s\"\n"),
+            ("file:///b.s", ".include \"a.s\"\n"),
+        ]);
+        let mut parser = RVFileParser::new(reader);
+        let output = parser.parse_from_file("file:///main.s", false).unwrap();
+        assert!(matches!(
+            output.errors.as_slice(),
+            [riscv_analysis::parser::ParseError::CyclicDependency(_)]
+        ));
+    }
+
+    #[test]
+    fn a_file_can_be_included_twice() {
+        let reader = reader_for(&[
+            ("file:///main.s", ".include \"a.s\"\n.include \"a.s\"\n"),
+            ("file:///a.s", "nop\n"),
+        ]);
+        let mut parser = RVFileParser::new(reader);
+        let output = parser.parse_from_file("file:///main.s", false).unwrap();
+        assert!(output.errors.is_empty());
+        assert_eq!(output.nodes.len(), 2);
+    }
 }
