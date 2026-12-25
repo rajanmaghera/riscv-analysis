@@ -37,13 +37,13 @@ pub struct RelatedDiagnosticItem {
 pub struct DiagnosticItem {
     pub file: Uuid,
     pub range: Range,
-    /// The code of the lint that reported this, or `None` for parse and CFG errors.
-    pub code: Option<&'static str>,
     pub title: String,
     pub description: String,
     pub long_description: String,
     pub level: SeverityLevel,
     pub related: Option<Vec<RelatedDiagnosticItem>>,
+    /// The code of the lint that reported this, or `None` for parse and CFG errors.
+    pub code: Option<&'static str>,
 }
 
 impl DiagnosticItem {
