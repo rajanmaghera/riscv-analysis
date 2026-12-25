@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use super::{
-    is_float_register, CsrImm, ExpectedType, Imm, LabelString, LexError, RVRegister, RVToken,
-    TokenType, With,
+    is_float_register, CsrImm, ExpectedType, Imm, LabelString, LabelStringToken, LexError,
+    RVRegister, RVToken, TokenType, With,
 };
 
 /// A value that the parser reads from a single token.
@@ -27,6 +27,27 @@ impl Operand for CsrImm {
 
 impl Operand for LabelString {
     const EXPECTED: ExpectedType = ExpectedType::Label;
+}
+
+/// A label that names a function, such as the target of a call.
+pub struct FunctionLabel(LabelString);
+
+impl TryFrom<RVToken> for FunctionLabel {
+    type Error = ();
+
+    fn try_from(value: RVToken) -> Result<Self, Self::Error> {
+        LabelString::try_from(value).map(FunctionLabel)
+    }
+}
+
+impl Operand for FunctionLabel {
+    const EXPECTED: ExpectedType = ExpectedType::FunctionLabel;
+}
+
+impl From<With<FunctionLabel>> for LabelStringToken {
+    fn from(value: With<FunctionLabel>) -> Self {
+        With::new(value.get().0.clone(), value.token().clone())
+    }
 }
 
 impl Operand for String {
@@ -158,8 +179,31 @@ mod tests {
     }
 
     #[test]
+    fn calls_expect_a_function_label() {
+        for source in ["call )\n", "tail )\n", "jal ra, )\n", "jal x1, )\n"] {
+            assert_eq!(expected(source), "Expected FUNCTION-LABEL", "{source}");
+        }
+    }
+
+    #[test]
+    fn jumps_and_branches_expect_a_plain_label() {
+        for source in [
+            "j )\n",
+            "b )\n",
+            "jal x0, )\n",
+            "jal t0, )\n",
+            "bne a0, a1, )\n",
+            "beqz a0, )\n",
+            "bgt a0, a1, )\n",
+            "la a0, )\n",
+        ] {
+            assert_eq!(expected(source), "Expected LABEL", "{source}");
+        }
+    }
+
+    #[test]
     fn alternatives_name_every_operand_that_was_tried() {
-        assert_eq!(expected("jal )\n"), "Expected REGISTER or LABEL");
+        assert_eq!(expected("jal )\n"), "Expected REGISTER or FUNCTION-LABEL");
         assert_eq!(
             expected("lw a0, a1\n"),
             "Expected LABEL or IMMEDIATE or LPAREN"
