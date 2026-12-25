@@ -50,6 +50,9 @@ pub use rv_string_parser::*;
 
 mod comments;
 
+mod function_signature;
+pub use function_signature::*;
+
 mod trait_instruction_properties;
 pub use trait_instruction_properties::*;
 
