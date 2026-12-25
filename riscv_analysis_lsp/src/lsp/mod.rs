@@ -1,7 +1,8 @@
 //! Conversions to LSP types, and the file reader the language server uses.
 
 use lsp_types::{
-    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, Position, Range,
+    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, Location,
+    Position, Range,
 };
 use riscv_analysis::parser::{CanGetURIString, RVDocument, RVFileParser, Range as MyRange};
 use riscv_analysis::passes::DiagnosticItem;
@@ -49,6 +50,13 @@ impl WarningInto for SeverityLevel {
     }
 }
 
+fn tags(item: &DiagnosticItem) -> Option<Vec<DiagnosticTag>> {
+    match item.code {
+        Some("dead-assignment" | "unreachable-code") => Some(vec![DiagnosticTag::UNNECESSARY]),
+        _ => None,
+    }
+}
+
 pub trait LSPDiag {
     fn to_lsp_diag(&self, parser: &RVFileParser<LSPFileReader>) -> LSPRVSingleDiagnostic;
 }
@@ -78,7 +86,7 @@ impl LSPDiag for DiagnosticItem {
                         })
                         .collect::<Vec<_>>()
                 }),
-                tags: None,
+                tags: tags(self),
                 data: None,
             },
         }
@@ -243,6 +251,54 @@ mod tests {
         let main = reader.get_base_file().unwrap();
         let (_, text) = reader.import_file("b.s", Some(main)).unwrap();
         assert_eq!(text, "nop\n");
+    }
+
+    fn tagged_ranges(text: &str) -> Vec<(Range, Option<Vec<DiagnosticTag>>)> {
+        let mut parser = RVFileParser::new(reader_for(&[("file:///main.s", text)]));
+        parser
+            .run(
+                "file:///main.s",
+                &riscv_analysis::parser::ProgramEntryType::FirstInstruction,
+            )
+            .unwrap()
+            .iter()
+            .map(|item| item.to_lsp_diag(&parser).diagnostic)
+            .map(|diagnostic| (diagnostic.range, diagnostic.tags))
+            .collect()
+    }
+
+    #[test]
+    fn unused_register_is_tagged_unnecessary() {
+        assert_eq!(
+            tagged_ranges("main:\n li t0, 1\n li a7, 10\n ecall\n"),
+            [(
+                Range::new(Position::new(1, 4), Position::new(1, 6)),
+                Some(vec![DiagnosticTag::UNNECESSARY])
+            )]
+        );
+    }
+
+    #[test]
+    fn unreachable_code_is_tagged_unnecessary() {
+        assert_eq!(
+            tagged_ranges("main:\n li a7, 10\n ecall\n j main\n"),
+            [(
+                Range::new(Position::new(3, 1), Position::new(3, 7)),
+                Some(vec![DiagnosticTag::UNNECESSARY])
+            )]
+        );
+    }
+
+    #[test]
+    fn other_diagnostics_are_not_tagged() {
+        for text in [
+            "main:\n mv a0, t0\n li a7, 1\n ecall\n li a7, 10\n ecall\n",
+            "main:\n add a0, a1, 5\n li a7, 10\n ecall\n",
+        ] {
+            let diagnostics = tagged_ranges(text);
+            assert_ne!(diagnostics, []);
+            assert!(diagnostics.iter().all(|(_, tags)| tags.is_none()));
+        }
     }
 
     #[test]

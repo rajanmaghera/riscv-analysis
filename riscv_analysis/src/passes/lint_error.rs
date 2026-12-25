@@ -182,6 +182,9 @@ impl IsSomeDisplayableDiagnostic for LintError {
 }
 
 impl DiagnosticMessage for LintError {
+    fn code(&self) -> Option<&'static str> {
+        Some(self.get_error_code())
+    }
     fn level(&self) -> SeverityLevel {
         self.into()
     }
