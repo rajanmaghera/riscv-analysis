@@ -5,22 +5,34 @@ use super::{CfgNode, RegisterSet};
 use crate::analysis::HasGenKillInfo;
 use crate::parser;
 use crate::parser::RVInstructionNode;
-use crate::parser::{HasIdentity, HasRegisterSets, InstructionProperties};
+use crate::parser::{HasRegisterSets, InstructionProperties};
 use crate::parser::{LabelStringToken, ProgramEntryType, RVParserOutput};
 use crate::parser::{RVRegister, RegisterToken};
 use crate::passes::CfgError;
 use itertools::Itertools;
 use std::collections::HashSet;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::rc::Rc;
-use uuid::Uuid;
+
+/// The position of a node in the source order of its `Cfg`.
+///
+/// Only `Cfg::new` creates these, one for each node that it registers.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
+pub struct NodeId(usize);
+
+/// The edges of one node. Each set is in source order.
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+struct NodeEdges {
+    nexts: BTreeMap<NodeId, Rc<CfgNode>>,
+    prevs: BTreeMap<NodeId, Rc<CfgNode>>,
+    provisional_nexts: BTreeMap<NodeId, Rc<CfgNode>>,
+}
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Cfg {
     nodes: Vec<Rc<CfgNode>>,
-    nexts: HashMap<Uuid, HashSet<Rc<CfgNode>>>,
-    prevs: HashMap<Uuid, HashSet<Rc<CfgNode>>>,
-    provisional_nexts: HashMap<Uuid, HashSet<Rc<CfgNode>>>,
+    /// The edges of each node in `nodes`, at the same position.
+    edges: Vec<NodeEdges>,
     pub label_node_map: HashMap<String, Rc<CfgNode>>,
     functions: HashSet<Rc<Function>>,
     label_function_map: HashMap<LabelStringToken, Rc<Function>>,
@@ -176,6 +188,7 @@ impl Cfg {
             let current_labels = node.label_names().cloned().collect::<HashSet<_>>();
 
             let new_node = Rc::new(CfgNode::new(
+                NodeId(idx),
                 node,
                 is_function_entry,
                 is_program_entry,
@@ -189,8 +202,7 @@ impl Cfg {
             nodes.push(new_node);
         }
 
-        let nexts = nodes.iter().map(|x| (x.id(), HashSet::new())).collect();
-        let prevs = nodes.iter().map(|x| (x.id(), HashSet::new())).collect();
+        let edges = vec![NodeEdges::default(); nodes.len()];
 
         let label_external_function_map: HashMap<_, _> = external_functions
             .iter()
@@ -205,9 +217,7 @@ impl Cfg {
 
         Ok(Cfg {
             nodes,
-            nexts,
-            prevs,
-            provisional_nexts: HashMap::new(),
+            edges,
             label_function_map: HashMap::new(),
             functions: HashSet::new(),
             label_node_map: labels,
@@ -274,16 +284,16 @@ impl Cfg {
         if include_start {
             queue.push_back(node);
         } else {
-            visited.insert(node.id());
+            visited.insert(node.node_id());
             queue.extend(self.get_nexts(node));
         }
 
         while let Some(next) = queue.pop_front() {
-            if !visited.insert(next.id()) {
+            if !visited.insert(next.node_id()) {
                 continue;
             }
             if let Some(read) = next.reads_from().into_iter().find(|read| *read == item) {
-                first_reads.insert(next.id(), read);
+                first_reads.insert(next.node_id(), read);
             } else if !Self::overwrites(next, item) {
                 queue.extend(self.get_nexts(next));
             }
@@ -292,7 +302,7 @@ impl Cfg {
         self.nodes
             .iter()
             .filter_map(|reader| {
-                let read = first_reads.remove(&reader.id())?;
+                let read = first_reads.remove(&reader.node_id())?;
                 Some((Rc::clone(reader), read))
             })
             .collect()
@@ -307,79 +317,107 @@ impl Cfg {
                 && RVRegister::caller_saved_set().contains(&item))
     }
 
-    /// Get the successors of a given node.
+    /// Get the position of a node in `nodes` and `edges`.
+    ///
+    /// Every node is created with its position by `Cfg::new`, so this only
+    /// fails for a node that was taken from a different CFG.
+    fn position(&self, node: &CfgNode) -> usize {
+        let NodeId(position) = node.node_id();
+        assert!(
+            self.nodes
+                .get(position)
+                .is_some_and(|own| std::ptr::eq(own.as_ref(), node)),
+            "the node belongs to a different CFG"
+        );
+        position
+    }
+
+    fn edges(&self, node: &CfgNode) -> &NodeEdges {
+        self.edges.get(self.position(node)).unwrap()
+    }
+
+    fn edges_mut(&mut self, node: &CfgNode) -> &mut NodeEdges {
+        let position = self.position(node);
+        self.edges.get_mut(position).unwrap()
+    }
+
+    /// Get the successors of a given node, in source order.
     ///
     /// # Panics
     ///
-    /// Panics if the node does not exist on this CFG.
+    /// Panics if the node belongs to a different CFG.
     pub fn get_nexts<'a>(
         &'a self,
         node: &'a CfgNode,
     ) -> impl ExactSizeIterator<Item = &'a Rc<CfgNode>> + 'a {
-        self.nexts.get(&node.id()).unwrap().iter()
+        self.edges(node).nexts.values()
     }
 
-    /// Get the predecessors of a given node.
+    /// Get the predecessors of a given node, in source order.
     ///
     /// # Panics
     ///
-    /// Panics if the node does not exist on this CFG.
+    /// Panics if the node belongs to a different CFG.
     pub fn get_prevs<'a>(
         &'a self,
         node: &'a CfgNode,
     ) -> impl ExactSizeIterator<Item = &'a Rc<CfgNode>> + 'a {
-        self.prevs.get(&node.id()).unwrap().iter()
+        self.edges(node).prevs.values()
     }
 
     /// Insert an edge from one node to another.
     ///
     /// # Panics
     ///
-    /// Panics if the nodes `from` and `to` do not exist on this CFG.
+    /// Panics if `from` or `to` belongs to a different CFG.
     pub fn insert_edge(&mut self, from: &Rc<CfgNode>, to: &Rc<CfgNode>) {
-        self.nexts
-            .get_mut(&from.id())
-            .unwrap()
-            .insert(Rc::clone(to));
-        self.prevs
-            .get_mut(&to.id())
-            .unwrap()
-            .insert(Rc::clone(from));
+        self.edges_mut(from)
+            .nexts
+            .insert(to.node_id(), Rc::clone(to));
+        self.edges_mut(to)
+            .prevs
+            .insert(from.node_id(), Rc::clone(from));
     }
 
     /// Insert a provisional edge from one node to another.
     ///
     /// These edges are not inserted initially, but later can be promoted to
     /// a real edge
+    ///
+    /// # Panics
+    ///
+    /// Panics if `from` belongs to a different CFG.
     pub fn insert_provisional_edge(&mut self, from: &Rc<CfgNode>, to: &Rc<CfgNode>) {
-        let entry = self.provisional_nexts.entry(from.id()).or_default();
-        entry.insert(Rc::clone(to));
+        self.edges_mut(from)
+            .provisional_nexts
+            .insert(to.node_id(), Rc::clone(to));
     }
 
     /// Promote a provisional edge to a real edge, if they exist.
     ///
     /// This function returns if a modification was made
+    ///
+    /// # Panics
+    ///
+    /// Panics if `from` belongs to a different CFG.
     #[must_use]
     pub fn promote_provisional_nexts_to_real(&mut self, from: &Rc<CfgNode>) -> bool {
-        if let Some(tos) = self.provisional_nexts.remove(&from.id()) {
-            for to in tos {
-                self.insert_edge(from, &to);
-            }
-            true
-        } else {
-            false
+        let tos = std::mem::take(&mut self.edges_mut(from).provisional_nexts);
+        for to in tos.values() {
+            self.insert_edge(from, to);
         }
+        !tos.is_empty()
     }
 
     /// Remove an edge from one node to another.
     ///
     /// # Panics
     ///
-    /// Panics if the nodes `from` and `to` do not exist on this CFG.
+    /// Panics if `from` or `to` belongs to a different CFG.
     pub fn remove_edge(&mut self, from: &CfgNode, to: &CfgNode) -> bool {
-        let res_1 = self.nexts.get_mut(&from.id()).unwrap().remove(to);
-        let res_2 = self.prevs.get_mut(&to.id()).unwrap().remove(from);
-        res_1 | res_2
+        let res_1 = self.edges_mut(from).nexts.remove(&to.node_id());
+        let res_2 = self.edges_mut(to).prevs.remove(&from.node_id());
+        res_1.is_some() | res_2.is_some()
     }
 
     /// Get the nodes that call this function
@@ -409,8 +447,10 @@ impl Cfg {
 
 #[cfg(test)]
 mod tests {
-    use crate::parser::{ProgramEntryType, RVRegister, RVStringParser};
-    use crate::passes::{DiagnosticLocation, Manager};
+    use super::*;
+    use crate::gen::NodeDirectionPass;
+    use crate::parser::RVStringParser;
+    use crate::passes::{DiagnosticLocation, GenerationPass, Manager};
 
     /// The lines of the first reads of t0, searching from the first line.
     fn first_read_lines(input: &str, include_start: bool) -> Vec<usize> {
@@ -487,5 +527,63 @@ mod tests {
                      ecall\n";
         assert_eq!(first_read_lines(input, true), []);
         assert_eq!(first_read_lines(input, false), [1]);
+    }
+
+    fn gen_cfg(input: &str) -> Cfg {
+        let parser_output = RVStringParser::parse_from_text(input);
+        assert_eq!(parser_output.errors.len(), 0);
+        let mut cfg = Cfg::new(
+            parser_output,
+            None,
+            &None,
+            &ProgramEntryType::FirstInstruction,
+        )
+        .unwrap();
+        NodeDirectionPass::run(&mut cfg).unwrap();
+        cfg
+    }
+
+    fn ids<'a>(nodes: impl Iterator<Item = &'a Rc<CfgNode>>) -> Vec<usize> {
+        nodes.map(|node| node.node_id().0).collect()
+    }
+
+    const BRANCHES: &str = "beq a0, zero, end\n\
+                            beq a1, zero, end\n\
+                            beq a2, zero, end\n\
+                            addi a3, a3, 1\n\
+                            end: beq a4, zero, end\n\
+                            li a7, 10\n\
+                            ecall\n";
+
+    #[test]
+    fn edges_are_in_source_order() {
+        let cfg = gen_cfg(BRANCHES);
+        assert_eq!(ids(cfg.iter_source()), [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(ids(cfg.get_nexts(&cfg.nodes()[0])), [1, 4]);
+        assert_eq!(ids(cfg.get_nexts(&cfg.nodes()[4])), [4, 5]);
+        assert_eq!(ids(cfg.get_prevs(&cfg.nodes()[4])), [0, 1, 2, 3, 4]);
+        assert_eq!(
+            ids(cfg.iter_breadth_first(&cfg.nodes()[0])),
+            [0, 1, 4, 2, 5, 3, 6]
+        );
+    }
+
+    #[test]
+    fn provisional_edges_are_promoted_once() {
+        let mut cfg = gen_cfg("ecall\naddi a0, a0, 1\n");
+        let from = Rc::clone(&cfg.nodes()[0]);
+        assert_eq!(cfg.get_nexts(&from).len(), 0);
+        assert!(cfg.promote_provisional_nexts_to_real(&from));
+        assert_eq!(ids(cfg.get_nexts(&from)), [1]);
+        assert_eq!(ids(cfg.get_prevs(&cfg.nodes()[1])), [0]);
+        assert!(!cfg.promote_provisional_nexts_to_real(&from));
+    }
+
+    #[test]
+    #[should_panic(expected = "the node belongs to a different CFG")]
+    fn node_of_another_cfg_is_rejected() {
+        let cfg = gen_cfg(BRANCHES);
+        let other = gen_cfg(BRANCHES);
+        let _ = cfg.get_nexts(&other.nodes()[0]).len();
     }
 }
