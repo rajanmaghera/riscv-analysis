@@ -816,7 +816,7 @@ fn run_lint(lint: &Lint) -> i32 {
     }
 
     if !lint.no_output {
-        diags.sort();
+        parser.sort_diagnostics(&mut diags);
 
         if lint.json {
             let mut printer = JSONPrint::new(diags);

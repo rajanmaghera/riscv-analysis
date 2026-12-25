@@ -22,14 +22,14 @@ pub trait DiagnosticMessage {
     fn related(&self) -> Option<Vec<RelatedDiagnosticItem>>;
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RelatedDiagnosticItem {
     pub file: Uuid,
     pub range: Range,
     pub description: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DiagnosticItem {
     pub file: Uuid,
     pub range: Range,
@@ -56,29 +56,6 @@ impl DiagnosticItem {
             long_description: description,
             level,
             related,
-        }
-    }
-}
-
-impl PartialEq for DiagnosticItem {
-    fn eq(&self, other: &Self) -> bool {
-        self.range == other.range && self.file == other.file
-    }
-}
-impl Eq for DiagnosticItem {}
-
-impl PartialOrd for DiagnosticItem {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for DiagnosticItem {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        if self.file == other.file {
-            self.range.cmp(&other.range)
-        } else {
-            self.file.cmp(&other.file)
         }
     }
 }

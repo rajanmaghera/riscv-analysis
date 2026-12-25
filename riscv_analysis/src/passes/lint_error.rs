@@ -87,7 +87,7 @@ pub enum LintError {
     NodeInManyFunctions(RVInstructionNode, Vec<Rc<Function>>),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SeverityLevel {
     Error,
     Warning,

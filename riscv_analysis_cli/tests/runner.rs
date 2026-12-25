@@ -82,6 +82,29 @@ fn no_args() {
 }
 
 #[test]
+fn diagnostic_order_is_the_same_on_every_run() {
+    for sample in [
+        "fix-refuse-shared-return.s",
+        "jumps-from-includes.s",
+        "undefined-labels.s",
+        "duplicate-labels.s",
+    ] {
+        let lint = || {
+            rva_bin()
+                .args(["lint", "--json", "--all-files"])
+                .arg(format!("./sample/{sample}"))
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let first = lint();
+        for _ in 0..10 {
+            assert_eq!(String::from_utf8(lint()), String::from_utf8(first.clone()));
+        }
+    }
+}
+
+#[test]
 fn missing_file_is_an_error_not_a_panic() {
     for command in ["lint", "fix"] {
         let out = rva_bin()
