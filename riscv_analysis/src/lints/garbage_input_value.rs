@@ -58,15 +58,19 @@ impl LintPass for GarbageInputValuePass {
     }
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         for node in cfg.iter_source() {
-            if node.is_program_entry() {
+            let function = node.is_function_entry_with_func();
+            let stated = function
+                .as_ref()
+                .and_then(|function| cfg.stated_arguments(function));
+            if node.is_program_entry() && stated.is_none() {
                 // sp, gp and ra are set up before the program starts.
                 let garbage = node.live_in()
                     - RVRegister::program_args_set()
                     - RVRegister::sp_ra_set()
                     - RegisterSet::from_register(RVRegister::X3);
                 Self::report_garbage_reads(cfg, node, garbage, errors);
-            } else if let Some(func) = node.is_function_entry_with_func() {
-                let args = func.arguments();
+            } else if let Some(function) = function {
+                let args = stated.unwrap_or_else(|| function.arguments());
                 let garbage = node.live_in() - args - RVRegister::callee_saved_set();
                 Self::report_garbage_reads(cfg, node, garbage, errors);
             }

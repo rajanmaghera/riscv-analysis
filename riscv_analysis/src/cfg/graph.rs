@@ -84,6 +84,18 @@ impl Cfg {
         self.function_to_call_sites_map.clear();
     }
 
+    /// Get the arguments stated for a function in the program, if it was
+    /// given a signature.
+    #[must_use]
+    pub fn stated_arguments(&self, function: &Function) -> Option<RegisterSet> {
+        function
+            .labels()
+            .iter()
+            .filter_map(|label| self.get_external_function(label))
+            .map(ExternalFunction::arguments)
+            .reduce(|acc, x| acc | x)
+    }
+
     /// Get the external functions of the CFG.
     #[must_use]
     pub fn get_external_function(&self, name: &LabelStringToken) -> Option<&ExternalFunction> {

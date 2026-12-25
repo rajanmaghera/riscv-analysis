@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/stated-arguments-first-function.s",
+      "title": "Invalid use before assignment",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 2,
+          "column": 17,
+          "raw": 33
+        },
+        "end": {
+          "line": 2,
+          "column": 19,
+          "raw": 35
+        }
+      }
+    }
+  ]
+}
