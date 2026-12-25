@@ -1,3 +1,6 @@
-**Summary**: 
+<!-- At most 80 words. See CONTRIBUTING.md. -->
 
-**Test plan**: 
+**Claim:**
+**Proof:**
+**You might object to:**
+**Not checked:**
