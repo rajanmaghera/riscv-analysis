@@ -12,8 +12,13 @@ pub trait GenerationPass {
     fn run(cfg: Self::Input) -> Result<Self::Output, Box<CfgError>>;
 }
 
+/// A pass that only checks that earlier generation passes built the CFG
+/// properly.
+///
+/// A failure is a bug in this library, not in the analyzed program, so `run`
+/// panics instead of returning an error.
 pub trait AssertionPass {
-    fn run(cfg: &Cfg) -> Result<(), Box<CfgError>>;
+    fn run(cfg: &Cfg);
 }
 
 pub trait LintPass {
