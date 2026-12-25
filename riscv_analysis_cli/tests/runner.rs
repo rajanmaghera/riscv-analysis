@@ -417,6 +417,13 @@ fn value_below_sp_read_after_call() {
 }
 
 #[test]
+fn stack_value_overwritten_before_read() {
+    let asm = PathBuf::from("./sample/overwritten-stack-store.s");
+    let out = PathBuf::from("./sample/overwritten-stack-store.json");
+    run_test_with_args(asm, out, &["--undefined-calls-are-external"]);
+}
+
+#[test]
 fn not_restored_points_at_the_writes() {
     // The error is at the return; each write that overwrote s0 is attached
     // as related information.

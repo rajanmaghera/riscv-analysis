@@ -31,6 +31,9 @@ pub use save_to_zero::*;
 mod analysis_limit;
 pub use analysis_limit::*;
 
+mod overwritten_stack_store;
+pub use overwritten_stack_store::*;
+
 mod caller_frame_write;
 pub use caller_frame_write::*;
 
