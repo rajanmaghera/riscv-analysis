@@ -1,7 +1,7 @@
 use crate::{
     cfg::{Cfg, CfgNode, Function, RegisterSet},
     parser::InstructionProperties,
-    passes::{CfgError, GenerationPass},
+    passes::{CfgError, EdgesBuilt, FunctionsMarked, GenerationPass},
 };
 use std::collections::HashSet;
 use std::{rc::Rc, vec};
@@ -46,7 +46,7 @@ impl FunctionMarkupPass {
     /// after the available value analysis has run, so this must be called
     /// after it. The nodes of each function do not change, since such a jump
     /// has no successors either way.
-    pub fn update_exits(cfg: &Cfg) {
+    pub(crate) fn update_exits(cfg: &Cfg) {
         for func in cfg.get_all_functions() {
             let exits = func
                 .nodes()
@@ -61,17 +61,24 @@ impl FunctionMarkupPass {
 }
 
 impl GenerationPass for FunctionMarkupPass {
-    fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>> {
+    type Input = EdgesBuilt;
+    type Output = FunctionsMarked;
+
+    fn run(EdgesBuilt(mut cfg): EdgesBuilt) -> Result<FunctionsMarked, Box<CfgError>> {
+        Self::mark_functions(&mut cfg);
+        Ok(FunctionsMarked(cfg))
+    }
+}
+
+impl FunctionMarkupPass {
+    pub(crate) fn mark_functions(cfg: &mut Cfg) {
         // This pass is run again whenever new edges are found. Each run creates
         // new functions, so remove the ones from a previous run first.
         cfg.clear_functions();
         Self::create_functions(cfg);
         Self::mark_call_sites(cfg);
-        Ok(())
     }
-}
 
-impl FunctionMarkupPass {
     fn create_functions(cfg: &mut Cfg) {
         let mut functions_to_insert = Vec::new();
         for entry in cfg.clone().iter_source() {

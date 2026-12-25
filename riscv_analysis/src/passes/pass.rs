@@ -2,8 +2,14 @@ use super::{CfgError, DiagnosticManager};
 use crate::parser::{ProgramEntryType, RVParserOutput};
 use crate::{cfg::Cfg, parser::RVInstructionNode};
 
+/// A pass that takes the analysis of a [`Cfg`] from one stage to the next.
 pub trait GenerationPass {
-    fn run(cfg: &mut Cfg) -> Result<(), Box<CfgError>>;
+    /// The stage that this pass needs.
+    type Input;
+    /// The stage that this pass produces.
+    type Output;
+
+    fn run(cfg: Self::Input) -> Result<Self::Output, Box<CfgError>>;
 }
 
 pub trait AssertionPass {

@@ -1,6 +1,9 @@
 mod pass;
 pub use pass::*;
 
+mod stage;
+pub use stage::*;
+
 mod lint_error;
 pub use lint_error::*;
 
