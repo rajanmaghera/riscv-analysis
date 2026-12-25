@@ -507,7 +507,7 @@ fn plan_fixes(fix: &Fix, before: &Analysis, cfg: &riscv_analysis::cfg::Cfg, base
         })
         .collect();
     let mut functions: Vec<_> = cfg.get_all_functions().collect();
-    functions.sort_by_key(|func| func.entry().node().range().start().raw_index());
+    functions.sort_by_key(|func| func.entry().range().start().raw_index());
     let mut found = HashSet::new();
     let mut plan = FixPlan {
         manipulations: Vec::new(),
@@ -655,9 +655,8 @@ fn keyed_findings(analysis: &Analysis) -> Vec<(FindingKey, bool)> {
             let mut names: Vec<String> =
                 node.functions().iter().map(|f| function_name(f)).collect();
             names.sort();
-            let rv = node.node();
             functions_at.insert(
-                (rv.file(), rv.range().start().zero_idx_line()),
+                (node.file(), node.range().start().zero_idx_line()),
                 names.join(","),
             );
         }
@@ -846,14 +845,13 @@ fn write_functions(
 ) {
     let mut text = String::new();
     for node in cfg.iter_source() {
-        let rv = node.node();
         let mut names: Vec<String> = node.functions().iter().map(|f| function_name(f)).collect();
         names.sort();
-        let file = parser.reader.get_filename(rv.file()).unwrap_or_default();
+        let file = parser.reader.get_filename(node.file()).unwrap_or_default();
         text.push_str(
             &serde_json::json!({
                 "file": file,
-                "line": rv.range().start().zero_idx_line() + 1,
+                "line": node.range().start().zero_idx_line() + 1,
                 "functions": names,
             })
             .to_string(),

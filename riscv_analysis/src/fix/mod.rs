@@ -90,7 +90,7 @@ fn frame_size(count: usize) -> usize {
 /// that line, the code goes after the label (right before the instruction),
 /// so that jumps to the label still reach the inserted code.
 fn insertion_point(node: &CfgNode) -> (Position, bool) {
-    let start = *node.node().range().start();
+    let start = *node.range().start();
     let label_on_line = node
         .labels()
         .iter()
@@ -113,7 +113,7 @@ fn insert_before(node: &CfgNode, text: &str, lines: usize) -> Manipulation {
     } else {
         text.to_string()
     };
-    Manipulation::Insert(node.node().file(), pos, text, lines)
+    Manipulation::Insert(node.file(), pos, text, lines)
 }
 
 /// Why the stack fix was not applied to a function.
@@ -152,7 +152,7 @@ impl std::fmt::Display for FixRefusal {
 }
 
 fn line_of(node: &CfgNode) -> usize {
-    node.node().range().start().zero_idx_line() + 1
+    node.range().start().zero_idx_line() + 1
 }
 
 /// Check that adding a frame at the entry and popping it at every return
@@ -170,7 +170,7 @@ fn check_fixable(func: &Function) -> Result<(), FixRefusal> {
         }
     }
     for node in func.nodes().iter() {
-        let Some((base, imm)) = node.node().uses_memory_location() else {
+        let Some((base, imm)) = node.uses_memory_location() else {
             continue;
         };
         let address = node.real_val_in().get(&Location::Register(base));
@@ -249,7 +249,7 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
     let internal_jumps: Vec<_> = func
         .nodes()
         .iter()
-        .filter_map(|node| node.node().jumps_to())
+        .filter_map(|node| node.jumps_to())
         .filter(|target| entry_labels.contains(&target.get().to_string()))
         .collect();
     let mut entry_text = entry_text;
@@ -258,7 +258,7 @@ pub fn fix_stack(cfg: &Cfg, func: &Rc<Function>) -> Result<Vec<Manipulation>, Fi
         writeln!(entry_text, "{body}:").unwrap();
         for target in internal_jumps {
             manipulations.push(Manipulation::Replace(
-                entry.node().file(),
+                entry.file(),
                 target.range(),
                 body.clone(),
             ));

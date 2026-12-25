@@ -37,7 +37,7 @@ impl LintPass for CallerFrameWritePass {
                 base,
                 imm: Some(imm),
                 width,
-            }) = node.node().store_access()
+            }) = node.store_access()
             else {
                 continue;
             };
