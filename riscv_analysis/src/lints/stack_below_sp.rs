@@ -34,7 +34,7 @@ impl Default for StackBelowSpPass {
 
 /// The offset of sp from its value at the start of the function, before
 /// `node` runs.
-fn sp_offset(node: &CfgNode) -> Option<i32> {
+pub(super) fn sp_offset(node: &CfgNode) -> Option<i32> {
     match node
         .real_val_in()
         .get(&Location::Register(RVRegister::stack_pointer()))

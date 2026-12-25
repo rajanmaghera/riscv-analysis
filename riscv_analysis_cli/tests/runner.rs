@@ -351,6 +351,13 @@ fn store_into_caller_frame_is_reported() {
 }
 
 #[test]
+fn places_where_the_analysis_loses_the_stack_are_reported() {
+    let asm = PathBuf::from("./sample/analysis-limit.s");
+    let out = PathBuf::from("./sample/analysis-limit.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn callee_saved_not_restored_levels() {
     // A callee-saved register that is not restored is reported as not
     // restored (every path), not restored on at least one path, or may not
