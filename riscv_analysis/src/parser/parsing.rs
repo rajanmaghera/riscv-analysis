@@ -138,8 +138,11 @@ impl<T: FileReader> RVFileParser<T> {
                 }
                 Err(x) => match x {
                     LexError::Expected(ex, got) => {
+                        let line_is_finished = *got == TokenType::Newline;
                         errors.push(ParseError::Expected(ex, got));
-                        self.recover_from_parse_error();
+                        if !line_is_finished {
+                            self.recover_from_parse_error();
+                        }
                     }
                     LexError::UnexpectedToken(got) => {
                         errors.push(ParseError::UnexpectedToken(got));
@@ -450,6 +453,22 @@ impl RVParser {
         self.lexer.peek().ok_or(LexError::UnexpectedEOF)?
     }
 
+    /// Get the next token on the current line without consuming it. Returns
+    /// `None` if the line or the file has no more operands.
+    fn peek_operand(&mut self) -> Result<Option<RVToken>, LexError> {
+        let next = self.lexer.peek().transpose()?;
+        Ok(next.filter(|token| {
+            !matches!(
+                token.token_type(),
+                TokenType::Newline | TokenType::Comment(_)
+            )
+        }))
+    }
+
+    fn peek_is_lparen(&mut self) -> Result<bool, LexError> {
+        Ok(self.peek_operand()?.is_some_and(|t| t.as_lparen().is_ok()))
+    }
+
     fn take_raw_token(&mut self) -> Result<RawToken, LexError> {
         self.raw_token.take().ok_or(LexError::UnexpectedEOF)
     }
@@ -620,10 +639,22 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                         }
                         RVInstType::JumpLinkR(inst) => {
                             let reg1 = parser.get_reg()?;
+                            if parser.peek_operand()?.is_none() {
+                                let raw_token = parser.take_raw_token()?;
+                                return Ok(RVInstructionNode::new_jump_link_r(
+                                    With::new(inst, next_node.clone()),
+                                    With::new(RVRegister::X1, next_node.clone()),
+                                    reg1,
+                                    With::new(Imm::new(0), next_node),
+                                    raw_token,
+                                    parser.current_segment,
+                                    mem::take(&mut parser.current_labels),
+                                ));
+                            }
                             let next = parser.get_any()?;
                             return if let Ok(rs1) = next.as_reg() {
-                                let raw_token = parser.take_raw_token()?;
                                 let imm = parser.get_imm()?;
+                                let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link_r(
                                     With::new(inst, next_node),
                                     reg1,
@@ -634,7 +665,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else if let Ok(imm) = next.as_imm() {
-                                if let Ok(()) = parser.peek_any()?.as_lparen() {
+                                if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
                                     parser.expect_rparen()?;
@@ -674,15 +705,13 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     mem::take(&mut parser.current_labels),
                                 ))
                             } else {
-                                let raw_token = parser.take_raw_token()?;
-                                Ok(RVInstructionNode::new_jump_link_r(
-                                    With::new(inst, next_node.clone()),
-                                    With::new(RVRegister::X1, next_node.clone()),
-                                    reg1,
-                                    With::new(Imm::new(0), next_node),
-                                    raw_token,
-                                    parser.current_segment,
-                                    mem::take(&mut parser.current_labels),
+                                Err(LexError::Expected(
+                                    vec![
+                                        ExpectedType::Register,
+                                        ExpectedType::Imm,
+                                        ExpectedType::LParen,
+                                    ],
+                                    Box::new(next),
                                 ))
                             };
                         }
@@ -690,7 +719,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             let rd = parser.get_reg()?;
                             let next = parser.get_any()?;
                             return if let Ok(imm) = next.as_imm() {
-                                if let Ok(()) = parser.peek_any()?.as_lparen() {
+                                if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
                                     parser.expect_rparen()?;
@@ -764,7 +793,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             let next = parser.get_any()?;
 
                             return if let Ok(imm) = next.as_imm() {
-                                if let Ok(()) = parser.peek_any()?.as_lparen() {
+                                if parser.peek_is_lparen()? {
                                     parser.get_any()?;
                                     let rs1 = parser.get_reg()?;
                                     parser.expect_rparen()?;
@@ -778,7 +807,9 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                         parser.current_segment,
                                         mem::take(&mut parser.current_labels),
                                     ))
-                                } else if let Ok(tmp) = parser.peek_any()?.as_reg() {
+                                } else if let Some(tmp) =
+                                    parser.peek_operand()?.and_then(|t| t.as_reg().ok())
+                                {
                                     parser.get_any()?;
                                     let raw_token = parser.take_raw_token()?;
                                     parser.queue.push_back(RVInstructionNode::new_store(

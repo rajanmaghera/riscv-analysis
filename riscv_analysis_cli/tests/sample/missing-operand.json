@@ -1,0 +1,22 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/missing-operand.s",
+      "title": "Expected REGISTER, found NEWLINE",
+      "description": "Expected REGISTER, found NEWLINE.\n\nThe program found a NEWLINE when it expected a REGISTER. This might be due to a typo orthe wrong or unsupported itembeing entered.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 1,
+          "column": 20,
+          "raw": 26
+        },
+        "end": {
+          "line": 1,
+          "column": 21,
+          "raw": 27
+        }
+      }
+    }
+  ]
+}

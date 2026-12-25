@@ -227,6 +227,13 @@ fn label_on_expanded_load() {
 }
 
 #[test]
+fn missing_operand_keeps_the_next_line() {
+    let asm = PathBuf::from("./sample/missing-operand.s");
+    let out = PathBuf::from("./sample/missing-operand.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn float_instructions_affect_integer_registers() {
     let asm = PathBuf::from("./sample/float-instructions.s");
     let out = PathBuf::from("./sample/float-instructions.json");
