@@ -22,6 +22,7 @@ pub struct Cfg {
     prevs: HashMap<Uuid, HashSet<Rc<CfgNode>>>,
     provisional_nexts: HashMap<Uuid, HashSet<Rc<CfgNode>>>,
     pub label_node_map: HashMap<String, Rc<CfgNode>>,
+    data_labels: HashSet<LabelStringToken>,
     functions: HashSet<Rc<Function>>,
     label_function_map: HashMap<LabelStringToken, Rc<Function>>,
     label_external_function_map: HashMap<LabelStringToken, ExternalFunction>,
@@ -109,6 +110,12 @@ impl Cfg {
     #[must_use]
     pub fn get_external_function(&self, name: &LabelStringToken) -> Option<&ExternalFunction> {
         self.label_external_function_map.get(name)
+    }
+
+    /// Get the definition of the label `name`, if it is in the data segment.
+    #[must_use]
+    pub fn get_data_label(&self, name: &LabelStringToken) -> Option<&LabelStringToken> {
+        self.data_labels.get(name)
     }
 
     /// Get the nodes of the CFG
@@ -253,6 +260,7 @@ impl Cfg {
             label_function_map: HashMap::new(),
             functions: HashSet::new(),
             label_node_map: labels,
+            data_labels: parser_output.data_labels,
             label_external_function_map,
             function_to_call_sites_map: HashMap::new(),
             nodes_after_unparsed,

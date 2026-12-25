@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/jump-to-data.s",
+      "title": "Jump to a label in the data segment",
+      "description": "The label count is in the data segment, so this would run data as if it were instructions. Jump to a label in the text segment instead.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 4,
+          "raw": 88
+        },
+        "end": {
+          "line": 8,
+          "column": 18,
+          "raw": 102
+        }
+      },
+      "related": [
+        {
+          "file": "sample/jump-to-data.s",
+          "description": "The label is defined here",
+          "range": {
+            "start": {
+              "line": 1,
+              "column": 0,
+              "raw": 10
+            },
+            "end": {
+              "line": 1,
+              "column": 6,
+              "raw": 16
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

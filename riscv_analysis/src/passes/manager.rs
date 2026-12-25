@@ -7,9 +7,9 @@ use crate::{
     gen::{FunctionMarkupPass, NodeDirectionPass},
     lints::{
         AnalysisLimitPass, CalleeSavedRegisterPass, CallerFrameWritePass, ControlFlowPass,
-        DeadValuePass, EcallPass, FallOffEndPass, GarbageInputValuePass, MisalignedStackAccessPass,
-        OverlappingFunctionPass, OverwrittenStackStorePass, SaveToZeroPass, StackBelowSpPass,
-        StackPass,
+        DeadValuePass, EcallPass, FallOffEndPass, GarbageInputValuePass, JumpToDataPass,
+        MisalignedStackAccessPass, OverlappingFunctionPass, OverwrittenStackStorePass,
+        SaveToZeroPass, StackBelowSpPass, StackPass,
     },
 };
 use std::collections::{HashMap, HashSet};
@@ -148,13 +148,14 @@ impl Manager {
 
     /// Register all built in passes.
     pub fn register_and_enable_built_in_passes(&mut self) {
-        let diags: [Box<dyn LintPass>; 14] = [
+        let diags: [Box<dyn LintPass>; 15] = [
             Box::new(SaveToZeroPass::new()),
             Box::new(DeadValuePass::new()),
             // Box::new(InstructionInTextPass::new()),
             Box::new(EcallPass::new()),
             Box::new(ControlFlowPass::new()),
             Box::new(FallOffEndPass::new()),
+            Box::new(JumpToDataPass::new()),
             Box::new(GarbageInputValuePass::new()),
             Box::new(StackPass::new()),
             Box::new(AnalysisLimitPass::new()),
