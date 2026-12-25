@@ -1,13 +1,30 @@
 use std::rc::Rc;
 
 use crate::{
-    cfg::{Cfg, CfgNode},
-    parser::{HasRegisterSets, InstructionProperties, RVRegister, RegisterProperties},
+    cfg::{Cfg, CfgNode, RegisterSet},
+    parser::{
+        HasRegisterSets, InstructionProperties, LabelString, LabelStringToken, RVRegister,
+        RegisterProperties,
+    },
     passes::{
         DiagnosticBuilder, DiagnosticCertainty, DiagnosticLocation, DiagnosticManager, LintError,
         LintPass,
     },
 };
+
+/// External functions that never return, so no register is read after a call
+/// to them.
+const NEVER_RETURN: [&str; 9] = [
+    "abort",
+    "exit",
+    "_exit",
+    "_Exit",
+    "quick_exit",
+    "longjmp",
+    "__assert_fail",
+    "__assert_func",
+    "__stack_chk_fail",
+];
 
 #[non_exhaustive]
 pub struct DeadValuePass;
@@ -31,19 +48,26 @@ impl LintPass for DeadValuePass {
     fn run(&self, cfg: &Cfg, errors: &mut DiagnosticManager) {
         for node in cfg.iter_source() {
             if let Some((function, call_site)) = node.calls_to_from_cfg(cfg) {
-                let clobbered_but_live =
-                    (RVRegister::caller_saved_set() - function.returns()) & node.live_out();
-
-                let mut uses_after_call = Vec::new();
-                for item in &clobbered_but_live {
-                    uses_after_call.append(&mut cfg.error_ranges_for_first_usage(node, item));
-                }
-                for item in uses_after_call {
-                    errors.push(LintError::InvalidUseAfterCall(
-                        item,
-                        Rc::clone(&function),
-                        call_site.clone(),
-                    ));
+                report_uses_after_call(
+                    cfg,
+                    node,
+                    function.returns(),
+                    &function.name(),
+                    &call_site,
+                    errors,
+                );
+            } else if let Some((function, call_site)) =
+                node.calls_to_some_external_function_from_cfg(cfg)
+            {
+                if !NEVER_RETURN.contains(&function.name().as_str()) {
+                    report_uses_after_call(
+                        cfg,
+                        node,
+                        function.returns(),
+                        &function.name(),
+                        &call_site,
+                        errors,
+                    );
                 }
             } else if node.is_indirect_call() {
                 // Unknown callee: any a-register may hold a return value, but
@@ -69,6 +93,26 @@ impl LintPass for DeadValuePass {
             } else {
                 report_dead_assignments(node, errors);
             }
+        }
+    }
+}
+
+fn report_uses_after_call(
+    cfg: &Cfg,
+    call: &Rc<CfgNode>,
+    returns: RegisterSet,
+    function_name: &LabelString,
+    call_site: &LabelStringToken,
+    errors: &mut DiagnosticManager,
+) {
+    let clobbered_but_live = (RVRegister::caller_saved_set() - returns) & call.live_out();
+    for item in &clobbered_but_live {
+        for usage in cfg.error_ranges_for_first_usage(call, item) {
+            errors.push(LintError::InvalidUseAfterCall(
+                usage,
+                function_name.clone(),
+                call_site.clone(),
+            ));
         }
     }
 }
