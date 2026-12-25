@@ -250,6 +250,13 @@ fn jump_to_data_label_is_reported() {
 }
 
 #[test]
+fn instruction_in_data_segment_is_reported() {
+    let asm = PathBuf::from("./sample/instruction-in-data.s");
+    let out = PathBuf::from("./sample/instruction-in-data.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn section_directive_switches_segment_by_name() {
     let asm = PathBuf::from("./sample/section-directive.s");
     let out = PathBuf::from("./sample/section-directive.json");

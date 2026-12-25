@@ -1,0 +1,76 @@
+{
+  "diagnostics": [
+    {
+      "file": "./sample/instruction-in-data.s",
+      "title": "Jump to a label in the data segment",
+      "description": "The label clear is in the data segment, so this would run data as if it were instructions. Jump to a label in the text segment instead.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 2,
+          "column": 4,
+          "raw": 16
+        },
+        "end": {
+          "line": 2,
+          "column": 17,
+          "raw": 29
+        }
+      },
+      "related": [
+        {
+          "file": "./sample/instruction-in-data.s",
+          "description": "The label is defined here",
+          "range": {
+            "start": {
+              "line": 12,
+              "column": 0,
+              "raw": 129
+            },
+            "end": {
+              "line": 12,
+              "column": 6,
+              "raw": 135
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "./sample/instruction-in-data.s",
+      "title": "Invalid segment",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 13,
+          "column": 4,
+          "raw": 140
+        },
+        "end": {
+          "line": 13,
+          "column": 17,
+          "raw": 153
+        }
+      }
+    },
+    {
+      "file": "./sample/instruction-in-data.s",
+      "title": "Invalid segment",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 14,
+          "column": 4,
+          "raw": 158
+        },
+        "end": {
+          "line": 14,
+          "column": 7,
+          "raw": 161
+        }
+      }
+    }
+  ]
+}
