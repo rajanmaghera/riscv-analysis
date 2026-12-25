@@ -162,6 +162,9 @@ impl<T: FileReader> RVFileParser<T> {
                         errors.push(ParseError::Unsupported(y));
                         self.recover_from_parse_error();
                     }
+                    LexError::UnclosedMacro(y) => {
+                        errors.push(ParseError::UnclosedMacro(y));
+                    }
                     LexError::InvalidString(info, err) => {
                         errors.push(ParseError::InvalidString(info, err));
                         self.recover_from_parse_error();
@@ -1306,8 +1309,11 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             Err(LexError::IgnoredWithoutWarning)
                         }
                         DirectiveToken::Macro => {
-                            skip_until_endmacro(parser)?;
-                            Err(LexError::IgnoredWithWarning(Box::new(next_node)))
+                            if skip_macro_body(parser) {
+                                Err(LexError::IgnoredWithWarning(Box::new(next_node)))
+                            } else {
+                                Err(LexError::UnclosedMacro(Box::new(next_node)))
+                            }
                         }
                         DirectiveToken::EndMacro => {
                             Err(LexError::IgnoredWithWarning(Box::new(next_node)))
@@ -1403,14 +1409,20 @@ fn skip_data_values(parser: &mut RVParser) -> Result<(), LexError> {
     }
 }
 
-fn skip_until_endmacro(parser: &mut RVParser) -> Result<(), LexError> {
-    loop {
-        if let TokenType::Symbol(name) = parser.get_any()?.token_type() {
-            if DirectiveToken::from_str(name) == Ok(DirectiveToken::EndMacro) {
-                return Ok(());
-            }
-        }
-    }
+/// Skip the body of a macro, up to and including the directive that closes
+/// it. Returns whether the macro is closed.
+///
+/// The body is only a template, which may contain text that is not valid on
+/// its own (for example, the parameter `\reg`), so lexer errors in it are
+/// skipped too.
+fn skip_macro_body(parser: &mut RVParser) -> bool {
+    parser.lexer.by_ref().flatten().any(|token| {
+        matches!(
+            token.token_type(),
+            TokenType::Symbol(name)
+                if DirectiveToken::from_str(name) == Ok(DirectiveToken::EndMacro)
+        )
+    })
 }
 
 const DATA_SECTIONS: [&str; 6] = [".data", ".rodata", ".bss", ".sdata", ".sbss", ".srodata"];

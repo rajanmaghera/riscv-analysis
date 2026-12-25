@@ -90,7 +90,7 @@ impl FromStr for DirectiveToken {
             ".data" => Ok(DirectiveToken::Data),
             ".double" => Ok(DirectiveToken::Double),
             ".dword" => Ok(DirectiveToken::Dword),
-            ".endmacro" => Ok(DirectiveToken::EndMacro),
+            ".endmacro" | ".endm" | ".end_macro" => Ok(DirectiveToken::EndMacro),
             ".eqv" => Ok(DirectiveToken::Eqv),
             ".extern" => Ok(DirectiveToken::Extern),
             ".float" => Ok(DirectiveToken::Float),
