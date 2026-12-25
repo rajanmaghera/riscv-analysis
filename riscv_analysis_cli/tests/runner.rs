@@ -372,6 +372,27 @@ fn use_after_call_reported_on_every_path() {
 }
 
 #[test]
+fn use_after_call_to_external_function() {
+    let asm = PathBuf::from("./sample/use-after-external-call.s");
+    let out = PathBuf::from("./sample/use-after-external-call.json");
+    run_test_with_args(asm, out, &["--undefined-calls-are-external"]);
+}
+
+#[test]
+fn no_use_after_call_to_external_function_that_never_returns() {
+    let asm = PathBuf::from("./sample/no-return-external-call.s");
+    let out = PathBuf::from("./sample/no-return-external-call.json");
+    run_test_with_args(asm, out, &["--undefined-calls-are-external"]);
+}
+
+#[test]
+fn use_after_call_to_external_function_follows_its_signature() {
+    let asm = PathBuf::from("./sample/use-after-external-call.s");
+    let out = PathBuf::from("./sample/use-after-external-call.signature.json");
+    run_test_with_args(asm, out, &["--function-names", "compute:a0,a2:a0"]);
+}
+
+#[test]
 fn value_below_sp_read_after_call() {
     // A value stored below sp and read after a call is reported at the
     // read, with the store and the call attached. A store below sp that is

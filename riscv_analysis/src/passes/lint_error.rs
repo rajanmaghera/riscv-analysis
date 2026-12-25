@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::cfg::Function;
 
+use crate::parser::LabelString;
 use crate::parser::LabelStringToken;
 use crate::parser::RVInstructionNode;
 use crate::parser::Range;
@@ -64,8 +65,8 @@ pub trait IsSomeDisplayableDiagnostic: DiagnosticLocation {
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum LintError {
-    /// A register 0 is used after a call to function 1 at call site 2
-    InvalidUseAfterCall(RegisterToken, Rc<Function>, LabelStringToken),
+    /// A register 0 is used after a call to the function named 1 at call site 2
+    InvalidUseAfterCall(RegisterToken, LabelString, LabelStringToken),
     InvalidUseBeforeAssignment(RegisterToken),
     OverwriteCalleeSavedRegister(RegisterToken),
     /// The program's first instruction is in a function that the program
@@ -117,8 +118,8 @@ impl std::fmt::Display for LintError {
         match self {
             LintError::DeadAssignment(_) => write!(f, "Unused value"),
             LintError::SaveToZero(_) => write!(f, "Saving to zero register"),
-            LintError::InvalidUseAfterCall(_, func, _) => {
-                write!(f, "Invalid use after call to function {}", func.name())
+            LintError::InvalidUseAfterCall(_, name, _) => {
+                write!(f, "Invalid use after call to function {name}")
             }
             LintError::InvalidSegment(_) => write!(f, "Node is in the incorrect segment"),
             LintError::InvalidJumpToFunction(..) => write!(f, "Invalid jump to function"),
@@ -204,11 +205,11 @@ impl DiagnosticMessage for LintError {
     }
     fn related(&self) -> Option<Vec<super::RelatedDiagnosticItem>> {
         match self {
-            LintError::InvalidUseAfterCall(_, func, call_site) => {
+            LintError::InvalidUseAfterCall(_, name, call_site) => {
                 Some(vec![super::RelatedDiagnosticItem {
                     file: call_site.file(),
                     range: call_site.range(),
-                    description: format!("Call to function {} occurs here", func.name()),
+                    description: format!("Call to function {name} occurs here"),
                 }])
             }
             LintError::InvalidJumpToFunction(_, jumped_from, func) => {
