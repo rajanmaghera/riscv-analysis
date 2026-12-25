@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/ecall-result.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 1,
+          "column": 12,
+          "raw": 18
+        },
+        "end": {
+          "line": 1,
+          "column": 14,
+          "raw": 20
+        }
+      }
+    },
+    {
+      "file": "sample/ecall-result.s",
+      "title": "Unknown ecall",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 5,
+          "column": 4,
+          "raw": 75
+        },
+        "end": {
+          "line": 5,
+          "column": 9,
+          "raw": 80
+        }
+      }
+    }
+  ]
+}
