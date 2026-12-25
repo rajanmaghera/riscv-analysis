@@ -61,34 +61,16 @@ impl From<RVCompletionItem> for CompletionItem {
                 item
             }
             RVCompletionItem::Label(l) => {
-                CompletionItem::new_simple(l.to_string(), format!("Label {l}"))
+                let mut item = CompletionItem::new_simple(l.to_string(), format!("Label {l}"));
+                item.kind = Some(lsp_types::CompletionItemKind::REFERENCE);
+                item
             }
             RVCompletionItem::FunctionLabel(l) => {
-                CompletionItem::new_simple(l.to_string(), format!("Function {l}"))
+                let mut item = CompletionItem::new_simple(l.to_string(), format!("Function {l}"));
+                item.kind = Some(lsp_types::CompletionItemKind::FUNCTION);
+                item
             }
         }
-    }
-}
-
-impl RVCompletionItem {
-    fn get_registers() -> Vec<CompletionItem> {
-        RVRegister::all()
-            .into_iter()
-            .map(|r| RVCompletionItem::from(r).into())
-            .collect()
-    }
-
-    fn get_instructions() -> Vec<CompletionItem> {
-        RVInst::all()
-            .into_iter()
-            .map(|i| RVCompletionItem::from(i).into())
-            .collect()
-    }
-
-    pub fn get_all() -> Vec<CompletionItem> {
-        let mut items = RVCompletionItem::get_registers();
-        items.extend(RVCompletionItem::get_instructions());
-        items
     }
 }
 
