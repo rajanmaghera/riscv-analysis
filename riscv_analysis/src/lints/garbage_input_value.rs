@@ -126,6 +126,26 @@ mod tests {
     }
 
     #[test]
+    fn reading_an_unset_register_is_reported_on_every_path() {
+        let input = "\
+            main:                      \n\
+                beqz   a0, other       \n\
+                sw     t0, 0(sp)       \n\
+                j      end             \n\
+            other:                     \n\
+                sw     t0, 4(sp)       \n\
+            end:                       \n\
+                addi   a7, zero, 10    \n\
+                ecall                  \n";
+        let lints = run_pass(input);
+        let reported_lines: Vec<_> = lints
+            .iter()
+            .map(|lint| lint.range().start().zero_idx_line())
+            .collect();
+        assert_eq!(reported_lines, [2, 5]);
+    }
+
+    #[test]
     fn reading_an_unset_register_is_still_reported() {
         let input = "\
             main:                      \n\

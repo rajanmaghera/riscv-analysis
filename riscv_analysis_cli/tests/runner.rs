@@ -363,6 +363,15 @@ fn use_after_call_points_at_the_call() {
 }
 
 #[test]
+fn use_after_call_reported_on_every_path() {
+    // Both branches after the first call read t0, so both reads are
+    // reported. The read after the second call belongs to that call only.
+    let asm = PathBuf::from("./sample/use-after-call-paths.s");
+    let out = PathBuf::from("./sample/use-after-call-paths.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn value_below_sp_read_after_call() {
     // A value stored below sp and read after a call is reported at the
     // read, with the store and the call attached. A store below sp that is

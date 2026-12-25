@@ -5,7 +5,7 @@ use super::{CfgNode, RegisterSet};
 use crate::analysis::HasGenKillInfo;
 use crate::parser;
 use crate::parser::RVInstructionNode;
-use crate::parser::{HasIdentity, InstructionProperties};
+use crate::parser::{HasIdentity, HasRegisterSets, InstructionProperties};
 use crate::parser::{LabelStringToken, ProgramEntryType, RVParserOutput};
 use crate::parser::{RVRegister, RegisterToken};
 use crate::passes::CfgError;
@@ -268,34 +268,43 @@ impl Cfg {
         include_start: bool,
     ) -> Vec<(Rc<CfgNode>, RegisterToken)> {
         let mut queue = VecDeque::new();
-        let mut ranges = Vec::new();
-
-        if include_start && node.gen_reg().contains(&item) {
-            if let Some(reg) = node.reads_from().into_iter().find(|reg| *reg == item) {
-                ranges.push((Rc::clone(node), reg));
-            }
-            return ranges;
-        }
-
-        queue.extend(self.get_nexts(node.as_ref()).cloned());
-
-        #[allow(clippy::mutable_key_type)]
         let mut visited = HashSet::new();
-        visited.insert(Rc::clone(node));
+        let mut first_reads = HashMap::new();
+
+        if include_start {
+            queue.push_back(node);
+        } else {
+            visited.insert(node.id());
+            queue.extend(self.get_nexts(node));
+        }
 
         while let Some(next) = queue.pop_front() {
-            if !visited.insert(Rc::clone(&next)) {
+            if !visited.insert(next.id()) {
                 continue;
             }
-            if next.gen_reg().contains(&item) {
-                if let Some(reg) = next.reads_from().into_iter().find(|reg| *reg == item) {
-                    ranges.push((Rc::clone(&next), reg));
-                }
-                break;
+            if let Some(read) = next.reads_from().into_iter().find(|read| *read == item) {
+                first_reads.insert(next.id(), read);
+            } else if !Self::overwrites(next, item) {
+                queue.extend(self.get_nexts(next));
             }
-            queue.extend(self.get_nexts(next.as_ref()).cloned());
         }
-        ranges
+
+        self.nodes
+            .iter()
+            .filter_map(|reader| {
+                let read = first_reads.remove(&reader.id())?;
+                Some((Rc::clone(reader), read))
+            })
+            .collect()
+    }
+
+    /// Whether `item` no longer holds its old value after `node`. Like the
+    /// liveness analysis, this takes calls and ecalls to overwrite every
+    /// caller-saved register.
+    fn overwrites(node: &CfgNode, item: RVRegister) -> bool {
+        node.kill_reg().contains(&item)
+            || ((node.is_call() || node.is_ecall())
+                && RVRegister::caller_saved_set().contains(&item))
     }
 
     /// Get the successors of a given node.
@@ -395,5 +404,88 @@ impl Cfg {
             .get_mut(function)
             .unwrap()
             .insert(node);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::parser::{ProgramEntryType, RVRegister, RVStringParser};
+    use crate::passes::{DiagnosticLocation, Manager};
+
+    /// The lines of the first reads of t0, searching from the first line.
+    fn first_read_lines(input: &str, include_start: bool) -> Vec<usize> {
+        let parser_output = RVStringParser::parse_from_text(input);
+        assert_eq!(parser_output.errors.len(), 0);
+        let cfg = Manager::gen_full_cfg(&parser_output, None, &ProgramEntryType::FirstInstruction)
+            .unwrap();
+        let start = cfg.iter_source().next().unwrap();
+        cfg.first_usage_ranges(start, RVRegister::X5, include_start)
+            .iter()
+            .map(|(_, reg)| reg.range().start().zero_idx_line())
+            .collect()
+    }
+
+    #[test]
+    fn first_usage_reports_a_read_on_each_path() {
+        let input = "beq a0, zero, far\n\
+                     addi a1, t0, 1\n\
+                     addi a2, t0, 1\n\
+                     j end\n\
+                     far: nop\n\
+                     addi a3, t0, 1\n\
+                     end: li a7, 10\n\
+                     ecall\n";
+        assert_eq!(first_read_lines(input, true), [1, 5]);
+        assert_eq!(first_read_lines(input, false), [1, 5]);
+    }
+
+    #[test]
+    fn first_usage_stops_only_the_path_that_writes() {
+        let input = "beq a0, zero, far\n\
+                     li t0, 1\n\
+                     addi a1, t0, 1\n\
+                     j end\n\
+                     far: nop\n\
+                     nop\n\
+                     addi a3, t0, 1\n\
+                     end: li a7, 10\n\
+                     ecall\n";
+        assert_eq!(first_read_lines(input, true), [6]);
+    }
+
+    #[test]
+    fn first_usage_stops_at_a_call_that_clobbers_the_register() {
+        let input = "beq a0, zero, far\n\
+                     jal f\n\
+                     addi a1, t0, 1\n\
+                     j end\n\
+                     far: nop\n\
+                     nop\n\
+                     addi a3, t0, 1\n\
+                     end: li a7, 10\n\
+                     ecall\n\
+                     f: ret\n";
+        assert_eq!(first_read_lines(input, true), [6]);
+    }
+
+    #[test]
+    fn first_usage_counts_a_node_that_reads_and_writes_as_a_read() {
+        let input = "addi t0, t0, 1\n\
+                     addi t0, t0, 1\n\
+                     addi a1, t0, 1\n\
+                     li a7, 10\n\
+                     ecall\n";
+        assert_eq!(first_read_lines(input, true), [0]);
+        assert_eq!(first_read_lines(input, false), [1]);
+    }
+
+    #[test]
+    fn first_usage_from_a_write_finds_nothing() {
+        let input = "li t0, 1\n\
+                     addi a1, t0, 1\n\
+                     li a7, 10\n\
+                     ecall\n";
+        assert_eq!(first_read_lines(input, true), []);
+        assert_eq!(first_read_lines(input, false), [1]);
     }
 }
