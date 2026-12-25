@@ -248,6 +248,7 @@ impl From<&ParseError> for SeverityLevel {
 pub enum ExpectedType {
     Register,
     Label,
+    FunctionLabel,
     Imm,
     LParen,
     RParen,
@@ -264,6 +265,7 @@ impl std::fmt::Display for ExpectedType {
             ExpectedType::Register => write!(f, "REGISTER"),
             ExpectedType::Imm => write!(f, "IMMEDIATE"),
             ExpectedType::Label => write!(f, "LABEL"),
+            ExpectedType::FunctionLabel => write!(f, "FUNCTION-LABEL"),
             ExpectedType::LParen => write!(f, "LPAREN"),
             ExpectedType::RParen => write!(f, "RPAREN"),
             ExpectedType::CsrImm => write!(f, "CSR-IMMEDIATE"),

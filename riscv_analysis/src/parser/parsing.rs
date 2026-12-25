@@ -2,7 +2,7 @@ use std::collections::{HashSet, VecDeque};
 use uuid::Uuid;
 
 use super::imm::{CsrImm, Imm};
-use super::operand::{FloatRegister, LParen, Operand, OperandChoice, RParen, Text};
+use super::operand::{FloatRegister, FunctionLabel, LParen, Operand, OperandChoice, RParen, Text};
 use super::token::RVToken;
 use super::{ExpectedType, LabelString, LabelStringToken, ParseError, RegisterToken, With};
 use crate::cfg::Segment;
@@ -246,6 +246,10 @@ impl RVToken {
         self.as_type()
     }
 
+    fn as_function_label(&self) -> Result<LabelStringToken, LexError> {
+        self.as_type::<FunctionLabel>().map(Into::into)
+    }
+
     fn as_symbol(&self) -> Result<With<String>, LexError> {
         self.as_type()
     }
@@ -279,6 +283,10 @@ impl RVParser {
 
     fn get_label(&mut self) -> Result<LabelStringToken, LexError> {
         self.get_any()?.as_label()
+    }
+
+    fn get_function_label(&mut self) -> Result<LabelStringToken, LexError> {
+        self.get_any()?.as_function_label()
     }
 
     fn get_symbol(&mut self) -> Result<With<String>, LexError> {
@@ -581,7 +589,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
 
                         RVInstType::JumpLink(inst) => {
                             if inst == JumpLinkType::Tail {
-                                let name = parser.get_label()?;
+                                let name = parser.get_function_label()?;
                                 let raw_token = parser.take_raw_token()?;
                                 return Ok(RVInstructionNode::new_jump_link(
                                     With::new(inst, next_node.clone()),
@@ -596,7 +604,11 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                             let mut next = OperandChoice::new(parser.get_any()?);
 
                             return if let Some(reg) = next.try_as::<RVRegister>() {
-                                let name = parser.get_label()?;
+                                let name = if reg == RVRegister::X1 {
+                                    parser.get_function_label()?
+                                } else {
+                                    parser.get_label()?
+                                };
                                 let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link(
                                     With::new(inst, next_node),
@@ -606,12 +618,12 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
                                 ))
-                            } else if let Some(name) = next.try_as::<LabelString>() {
+                            } else if let Some(name) = next.try_as::<FunctionLabel>() {
                                 let raw_token = parser.take_raw_token()?;
                                 Ok(RVInstructionNode::new_jump_link(
                                     With::new(inst, next_node.clone()),
                                     With::new(RVRegister::X1, next_node),
-                                    name,
+                                    name.into(),
                                     raw_token,
                                     parser.current_segment,
                                     mem::take(&mut parser.current_labels),
@@ -1167,7 +1179,7 @@ impl TryFrom<&mut RVParser> for RVInstructionNode {
                                     ))
                                 }
                                 PseudoType::Call => {
-                                    let label = parser.get_label()?;
+                                    let label = parser.get_function_label()?;
                                     let raw_token = parser.take_raw_token()?;
                                     Ok(RVInstructionNode::new_jump_link(
                                         With::new(JumpLinkType::Jal, next_node.clone()),
