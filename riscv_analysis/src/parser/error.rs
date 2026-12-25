@@ -7,7 +7,9 @@ use crate::{
     reader::FileReaderError,
 };
 
-use super::{LabelString, LabelStringToken, RVToken, StringLexError, StringLexErrorType, With};
+use super::{
+    Annotation, LabelString, LabelStringToken, RVToken, StringLexError, StringLexErrorType, With,
+};
 
 #[derive(Debug, Clone)]
 /// Lexer error
@@ -27,8 +29,8 @@ pub enum LexError {
     UnexpectedError(Box<RVToken>),
     UnknownDirective(Box<RVToken>),
     UnsupportedDirective(Box<RVToken>),
-    /// A comment that marks the next label as the program entry.
-    EntryPoint(Box<RVToken>),
+    /// A comment that says something about the next label.
+    Annotation(Box<With<Annotation>>),
     InvalidString(Box<RVToken>, Box<StringLexError>),
     IncludeFile(Box<With<String>>),
     GlobalDef(Box<With<LabelString>>),
@@ -51,6 +53,12 @@ pub enum ParseError {
     EntryPointWithoutLabel(Box<RVToken>),
     /// An entry point annotation after another one, which marked this label.
     MultipleEntryPoints(Box<RVToken>, LabelStringToken),
+    /// A signature annotation whose registers cannot be read.
+    MalformedSignature(Box<RVToken>),
+    /// A signature annotation that is not followed by a label.
+    SignatureWithoutLabel(Box<RVToken>),
+    /// A signature annotation after another one for the same label.
+    MultipleSignatures(Box<RVToken>, LabelStringToken),
     FileNotFound(With<String>),
     IOError(With<String>, String),
     InvalidString(Box<RVToken>, Box<StringLexError>),
@@ -96,6 +104,11 @@ impl Display for ParseError {
                 write!(f, "Entry point annotation without a label")
             }
             ParseError::MultipleEntryPoints(..) => write!(f, "Multiple entry point annotations"),
+            ParseError::MalformedSignature(_) => write!(f, "Malformed signature annotation"),
+            ParseError::SignatureWithoutLabel(_) => {
+                write!(f, "Signature annotation without a label")
+            }
+            ParseError::MultipleSignatures(..) => write!(f, "Multiple signature annotations"),
             ParseError::FileNotFound(file) => write!(f, "File not found: {file}"),
             ParseError::IOError(file, err) => write!(f, "IO Error: {file} ({err})"),
             ParseError::InvalidString(_info, _kind) => {
@@ -155,6 +168,20 @@ impl DiagnosticMessage for ParseError {
                 "The label {label} is already marked as the program entry point.\n\n\
                 A program can only have one entry point, so this annotation is ignored."
             ),
+            ParseError::MalformedSignature(_) => "The registers of a signature annotation are \
+                written as arguments, a colon, then return values, with commas and no spaces \
+                between registers.\n\n\
+                For example, \"# @signature a0,a1:a0\" is a function that takes a0 and a1 and \
+                returns a0. Either side may be empty."
+                .to_string(),
+            ParseError::SignatureWithoutLabel(_) => "This annotation gives the signature of the \
+                function at the next label, but it is not followed by a label.\n\n\
+                Only blank lines and other comments may be between the annotation and the label."
+                .to_string(),
+            ParseError::MultipleSignatures(_, label) => format!(
+                "The function {label} already has a signature.\n\n\
+                A function can only have one signature, so this annotation is ignored."
+            ),
             ParseError::FileNotFound(file) => format!("File not found: {file}"),
             ParseError::IOError(file, err) => format!("IO Error: {file} ({err})"),
             ParseError::InvalidString(_, e) => {
@@ -201,6 +228,9 @@ impl DiagnosticLocation for ParseError {
             | ParseError::InvalidString(info, _)
             | ParseError::EntryPointWithoutLabel(info)
             | ParseError::MultipleEntryPoints(info, _)
+            | ParseError::MalformedSignature(info)
+            | ParseError::SignatureWithoutLabel(info)
+            | ParseError::MultipleSignatures(info, _)
             | ParseError::CyclicDependency(info) => info.raw_text(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.raw_text(),
         }
@@ -216,6 +246,9 @@ impl DiagnosticLocation for ParseError {
             | ParseError::InvalidString(info, _)
             | ParseError::EntryPointWithoutLabel(info)
             | ParseError::MultipleEntryPoints(info, _)
+            | ParseError::MalformedSignature(info)
+            | ParseError::SignatureWithoutLabel(info)
+            | ParseError::MultipleSignatures(info, _)
             | ParseError::CyclicDependency(info) => info.file(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.file(),
         }
@@ -231,6 +264,9 @@ impl DiagnosticLocation for ParseError {
             | ParseError::InvalidString(info, _)
             | ParseError::EntryPointWithoutLabel(info)
             | ParseError::MultipleEntryPoints(info, _)
+            | ParseError::MalformedSignature(info)
+            | ParseError::SignatureWithoutLabel(info)
+            | ParseError::MultipleSignatures(info, _)
             | ParseError::CyclicDependency(info) => info.range(),
             ParseError::FileNotFound(file) | ParseError::IOError(file, _) => file.range(),
         }
@@ -248,6 +284,9 @@ impl From<&ParseError> for SeverityLevel {
             | ParseError::CyclicDependency(_)
             | ParseError::EntryPointWithoutLabel(_)
             | ParseError::MultipleEntryPoints(..)
+            | ParseError::MalformedSignature(_)
+            | ParseError::SignatureWithoutLabel(_)
+            | ParseError::MultipleSignatures(..)
             | ParseError::FileNotFound(_)
             | ParseError::InvalidString(..)
             | ParseError::IOError(_, _) => SeverityLevel::Error,

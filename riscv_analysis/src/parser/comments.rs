@@ -1,7 +1,82 @@
+use std::collections::HashMap;
+
+use super::{FunctionRegisters, LabelStringToken, ParseError, With};
+
+const ENTRY_POINT_ANNOTATION: &str = "@entry";
+const SIGNATURE_ANNOTATION: &str = "@signature";
+
+/// A comment that says something about the label after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Annotation {
+    /// `# @entry`: the program starts at the label.
+    EntryPoint,
+    /// `# @signature a0,a1:a0`: the label is a function with these argument
+    /// and return registers, or `None` if they are malformed.
+    Signature(Option<FunctionRegisters>),
+}
+
+impl Annotation {
+    /// Read the text of a comment, without the `#`. Returns `None` for an
+    /// ordinary comment.
+    #[must_use]
+    pub fn from_comment(comment: &str) -> Option<Self> {
+        let comment = comment.trim();
+        if comment == ENTRY_POINT_ANNOTATION {
+            return Some(Self::EntryPoint);
+        }
+        let (name, registers) = comment
+            .split_once(char::is_whitespace)
+            .unwrap_or((comment, ""));
+        (name == SIGNATURE_ANNOTATION).then(|| Self::Signature(registers.trim().parse().ok()))
+    }
+}
+
+/// What the annotations of a program say about its labels.
+#[derive(Default)]
+pub(super) struct LabelAnnotations {
+    pub entry_label: Option<LabelStringToken>,
+    pub function_signatures: HashMap<LabelStringToken, FunctionRegisters>,
+}
+
+impl LabelAnnotations {
+    /// Record an annotation and the label after it. Returns the error to
+    /// report if the annotation cannot be used.
+    pub fn record(
+        &mut self,
+        annotation: &With<Annotation>,
+        label: Option<&LabelStringToken>,
+    ) -> Option<ParseError> {
+        let token = Box::new(annotation.token().clone());
+        match (annotation.get(), label) {
+            (Annotation::EntryPoint, None) => Some(ParseError::EntryPointWithoutLabel(token)),
+            (Annotation::EntryPoint, Some(label)) => {
+                if let Some(marked) = &self.entry_label {
+                    return Some(ParseError::MultipleEntryPoints(token, marked.clone()));
+                }
+                self.entry_label = Some(label.clone());
+                None
+            }
+            (Annotation::Signature(None), _) => Some(ParseError::MalformedSignature(token)),
+            (Annotation::Signature(Some(_)), None) => {
+                Some(ParseError::SignatureWithoutLabel(token))
+            }
+            (Annotation::Signature(Some(registers)), Some(label)) => {
+                if self.function_signatures.contains_key(label) {
+                    return Some(ParseError::MultipleSignatures(token, label.clone()));
+                }
+                self.function_signatures.insert(label.clone(), *registers);
+                None
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::cfg::RegisterSet;
     use crate::parser::{
-        ParseError, ProgramEntryType, RVInstructionNode, RVParserOutput, RVStringParser,
+        FunctionRegisters, ParseError, ProgramEntryType, RVInstructionNode, RVParserOutput,
+        RVStringParser,
     };
     use crate::passes::{DiagnosticLocation, Manager};
 
@@ -96,5 +171,80 @@ mod tests {
             [ParseError::MultipleEntryPoints(..)]
         ));
         assert_eq!(parsed.errors[0].range().start().zero_idx_line(), 3);
+    }
+
+    fn signatures(parsed: &RVParserOutput) -> Vec<(&str, FunctionRegisters)> {
+        let mut signatures: Vec<_> = parsed
+            .function_signatures
+            .iter()
+            .map(|(label, registers)| (label.get().as_str(), *registers))
+            .collect();
+        signatures.sort_by_key(|(name, _)| *name);
+        signatures
+    }
+
+    #[test]
+    fn signature_annotation_applies_to_next_label() {
+        let parsed = RVStringParser::parse_from_text(
+            "# @signature a0,a1:a0\n\n# Adds\nf:\n ret\n#@signature :\ng: ret\n",
+        );
+        assert!(parsed.errors.is_empty());
+        assert_eq!(
+            signatures(&parsed),
+            [
+                ("f", "a0,a1:a0".parse().unwrap()),
+                ("g", ":".parse().unwrap())
+            ]
+        );
+    }
+
+    #[test]
+    fn entry_and_signature_annotations_can_share_a_label() {
+        for input in [
+            "# @entry\n# @signature a0:a0\nmain:\n ret\n",
+            "# @signature a0:a0\n# @entry\nmain:\n ret\n",
+        ] {
+            let parsed = RVStringParser::parse_from_text(input);
+            assert!(parsed.errors.is_empty());
+            assert_eq!(entry_label(&parsed), Some("main"));
+            assert_eq!(signatures(&parsed), [("main", "a0:a0".parse().unwrap())]);
+        }
+    }
+
+    #[test]
+    fn requested_signature_replaces_annotation() {
+        let parsed = RVStringParser::parse_from_text(
+            "# @signature a0:a0\nf:\n ret\n# @signature a1:a1\ng:\n ret\n",
+        );
+        let f = parsed
+            .all_defined_labels
+            .iter()
+            .find(|label| *label.get() == "f")
+            .unwrap();
+        let none = RegisterSet::new();
+        let resolved = parsed
+            .resolve_function_signatures(Some([(f.clone(), none, none)].into()))
+            .unwrap();
+        assert_eq!(resolved.len(), 2);
+        assert!(resolved.contains(&(f.clone(), none, none)));
+    }
+
+    #[test]
+    fn unusable_signature_annotations_are_reported() {
+        let errors = |input| RVStringParser::parse_from_text(input).errors;
+        for input in ["# @signature\nf: ret\n", "# @signature a0:b0\nf: ret\n"] {
+            assert!(matches!(
+                errors(input).as_slice(),
+                [ParseError::MalformedSignature(_)]
+            ));
+        }
+        assert!(matches!(
+            errors("# @signature a0:a0\nret\n").as_slice(),
+            [ParseError::SignatureWithoutLabel(_)]
+        ));
+        assert!(matches!(
+            errors("# @signature a0:a0\n# @signature a1:a0\nf: ret\n").as_slice(),
+            [ParseError::MultipleSignatures(..)]
+        ));
     }
 }

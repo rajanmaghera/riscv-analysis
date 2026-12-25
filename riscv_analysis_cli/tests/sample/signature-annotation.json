@@ -1,0 +1,40 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/signature-annotation.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 21,
+          "column": 9,
+          "raw": 291
+        },
+        "end": {
+          "line": 21,
+          "column": 11,
+          "raw": 293
+        }
+      }
+    },
+    {
+      "file": "sample/signature-annotation.s",
+      "title": "Invalid use before assignment",
+      "description": "",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 26,
+          "column": 17,
+          "raw": 355
+        },
+        "end": {
+          "line": 26,
+          "column": 19,
+          "raw": 357
+        }
+      }
+    }
+  ]
+}

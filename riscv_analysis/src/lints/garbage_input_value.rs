@@ -94,6 +94,23 @@ mod tests {
     }
 
     #[test]
+    fn stated_arguments_apply_to_the_first_function() {
+        let complete = "\
+            # @signature a0,a1,a2:a0   \n\
+            sum:                       \n\
+                add    a0, a0, a1      \n\
+                add    a0, a0, a2      \n\
+                ret                    \n";
+        assert_eq!(run_pass(complete).len(), 0);
+        let incomplete = "\
+            # @signature a0:a0         \n\
+            sum:                       \n\
+                add    a0, a0, a1      \n\
+                ret                    \n";
+        assert_eq!(run_pass(incomplete).len(), 1);
+    }
+
+    #[test]
     fn compiled_main_prologue_is_not_a_use() {
         // A compiled `main` saves ra and s0 before it knows their values.
         let input = "\

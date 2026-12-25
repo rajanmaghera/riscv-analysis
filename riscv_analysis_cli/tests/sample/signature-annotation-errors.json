@@ -1,0 +1,94 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/signature-annotation-errors.s",
+      "title": "Malformed signature annotation",
+      "description": "The registers of a signature annotation are written as arguments, a colon, then return values, with commas and no spaces between registers.\n\nFor example, \"# @signature a0,a1:a0\" is a function that takes a0 and a1 and returns a0. Either side may be empty.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 4,
+          "column": 0,
+          "raw": 33
+        },
+        "end": {
+          "line": 4,
+          "column": 21,
+          "raw": 54
+        }
+      }
+    },
+    {
+      "file": "sample/signature-annotation-errors.s",
+      "title": "Unreachable line of code",
+      "description": "There is no path to this instruction.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 6,
+          "column": 4,
+          "raw": 62
+        },
+        "end": {
+          "line": 6,
+          "column": 7,
+          "raw": 65
+        }
+      }
+    },
+    {
+      "file": "sample/signature-annotation-errors.s",
+      "title": "Signature annotation without a label",
+      "description": "This annotation gives the signature of the function at the next label, but it is not followed by a label.\n\nOnly blank lines and other comments may be between the annotation and the label.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 8,
+          "column": 0,
+          "raw": 67
+        },
+        "end": {
+          "line": 8,
+          "column": 18,
+          "raw": 85
+        }
+      }
+    },
+    {
+      "file": "sample/signature-annotation-errors.s",
+      "title": "Unreachable line of code",
+      "description": "There is no path to this instruction.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 9,
+          "column": 4,
+          "raw": 90
+        },
+        "end": {
+          "line": 9,
+          "column": 7,
+          "raw": 93
+        }
+      }
+    },
+    {
+      "file": "sample/signature-annotation-errors.s",
+      "title": "Multiple signature annotations",
+      "description": "The function g already has a signature.\n\nA function can only have one signature, so this annotation is ignored.",
+      "level": "Error",
+      "range": {
+        "start": {
+          "line": 12,
+          "column": 0,
+          "raw": 114
+        },
+        "end": {
+          "line": 12,
+          "column": 18,
+          "raw": 132
+        }
+      }
+    }
+  ]
+}
