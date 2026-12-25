@@ -22,6 +22,7 @@ pub enum LexError {
     IgnoredWithoutWarning,
     /// Ignore the rest of the current line without a warning.
     IgnoredLineWithoutWarning,
+    UnclosedMacro(Box<RVToken>),
     UnexpectedToken(Box<RVToken>),
     UnexpectedEOF,
     UnexpectedError(Box<RVToken>),
@@ -41,6 +42,7 @@ pub enum LexError {
 pub enum ParseError {
     Expected(Vec<ExpectedType>, Box<RVToken>),
     Unsupported(Box<RVToken>),
+    UnclosedMacro(Box<RVToken>),
     UnexpectedToken(Box<RVToken>),
     UnexpectedError(Box<RVToken>),
     UnknownDirective(Box<RVToken>),
@@ -82,6 +84,7 @@ impl Display for ParseError {
                 )
             }
             ParseError::Unsupported(_) => write!(f, "Unsupported operation"),
+            ParseError::UnclosedMacro(_) => write!(f, "Macro is never closed"),
             ParseError::UnexpectedToken(_) => write!(f, "Unexpected token"),
             ParseError::UnexpectedError(_) => write!(f, "Unexpected error"),
             ParseError::UnknownDirective(_) => write!(f, "Unknown directive"),
@@ -124,6 +127,10 @@ impl DiagnosticMessage for ParseError {
             ParseError::Unsupported(_) => "Unsupported operation.\n\n\
                 This token or directive is not supported by this program. Please file a bug report or ignore\
                 this error.".to_string(),
+            ParseError::UnclosedMacro(_) => "Macro is never closed.\n\n\
+                There is no .endm, .endmacro or .end_macro after this .macro, so the rest of the file \
+                was read as part of the macro and was not checked."
+                .to_string(),
             ParseError::UnexpectedToken(_) => "Unexpected token.\n\n\
             This token was not expected here. This is likely a typo or an unsupported item."
                 .to_string(),
@@ -177,6 +184,7 @@ impl DiagnosticLocation for ParseError {
         match self {
             ParseError::Expected(_, info)
             | ParseError::Unsupported(info)
+            | ParseError::UnclosedMacro(info)
             | ParseError::UnexpectedToken(info)
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
@@ -190,6 +198,7 @@ impl DiagnosticLocation for ParseError {
         match self {
             ParseError::Expected(_, info)
             | ParseError::Unsupported(info)
+            | ParseError::UnclosedMacro(info)
             | ParseError::UnexpectedToken(info)
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
@@ -203,6 +212,7 @@ impl DiagnosticLocation for ParseError {
         match self {
             ParseError::Expected(_, info)
             | ParseError::Unsupported(info)
+            | ParseError::UnclosedMacro(info)
             | ParseError::UnexpectedToken(info)
             | ParseError::UnexpectedError(info)
             | ParseError::UnknownDirective(info)
@@ -218,6 +228,7 @@ impl From<&ParseError> for SeverityLevel {
         match e {
             ParseError::Expected(_, _)
             | ParseError::Unsupported(_)
+            | ParseError::UnclosedMacro(_)
             | ParseError::UnexpectedToken(_)
             | ParseError::UnexpectedError(_)
             | ParseError::UnknownDirective(_)

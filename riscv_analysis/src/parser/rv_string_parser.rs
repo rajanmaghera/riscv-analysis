@@ -36,6 +36,7 @@ impl RVStringParser {
 mod test {
     use super::*;
     use crate::parser::{ParseError, RVInstructionNode};
+    use crate::passes::DiagnosticLocation;
 
     #[test]
     fn can_parse_from_text() {
@@ -44,6 +45,34 @@ mod test {
         assert_eq!(parser_output.errors.len(), 0);
         matches!(&parser_output.nodes[0], RVInstructionNode::Arith(_));
         assert_eq!(parser_output.nodes[0].to_string(), "add ra <- a0, a1");
+    }
+
+    #[test]
+    fn code_after_a_closed_macro_is_parsed() {
+        for end in [".endm", ".endmacro", ".end_macro"] {
+            for last in ["", "\n"] {
+                let text =
+                    format!(".macro set reg\nli \\reg, 1\nli a1, 2\n{end}\nadd x1, x10, x11{last}");
+                let output = RVStringParser::parse_from_text(&text);
+                assert_eq!(output.nodes.len(), 1, "{text}");
+                assert_eq!(output.nodes[0].to_string(), "add ra <- a0, a1");
+                assert_eq!(output.errors.len(), 1, "{text}");
+                assert!(matches!(&output.errors[0], ParseError::Unsupported(_)));
+            }
+        }
+    }
+
+    #[test]
+    fn unclosed_macro_is_reported_on_its_first_line() {
+        for last in ["", "\n"] {
+            let text = format!("add x1, x10, x11\n.macro panic\nmov x0, #0{last}");
+            let output = RVStringParser::parse_from_text(&text);
+            assert_eq!(output.nodes.len(), 1, "{text}");
+            assert_eq!(output.errors.len(), 1, "{text}");
+            assert!(matches!(&output.errors[0], ParseError::UnclosedMacro(_)));
+            assert_eq!(output.errors[0].raw_text(), ".macro");
+            assert_eq!(output.errors[0].range().start().zero_idx_line(), 1);
+        }
     }
 
     #[test]
