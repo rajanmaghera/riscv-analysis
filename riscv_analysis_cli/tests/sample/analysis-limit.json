@@ -1,0 +1,76 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Stack pointer cannot be tracked from here",
+      "description": "This instruction sets sp to a value that the analysis cannot work out. Until sp is restored, checks of the stack and of saved registers may be wrong or missing.",
+      "level": "Info",
+      "range": {
+        "start": {
+          "line": 12,
+          "column": 4,
+          "raw": 249
+        },
+        "end": {
+          "line": 12,
+          "column": 19,
+          "raw": 264
+        }
+      }
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 14,
+          "column": 9,
+          "raw": 294
+        },
+        "end": {
+          "line": 14,
+          "column": 11,
+          "raw": 296
+        }
+      }
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Stack pointer cannot be tracked from here",
+      "description": "sp is not the same on every path that reaches this instruction, for example because a loop moves it. Until sp is restored, checks of the stack and of saved registers may be wrong or missing.",
+      "level": "Info",
+      "range": {
+        "start": {
+          "line": 24,
+          "column": 4,
+          "raw": 471
+        },
+        "end": {
+          "line": 24,
+          "column": 19,
+          "raw": 486
+        }
+      }
+    },
+    {
+      "file": "sample/analysis-limit.s",
+      "title": "Callee saved register may not be restored",
+      "description": "Registers sp is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 27,
+          "column": 4,
+          "raw": 529
+        },
+        "end": {
+          "line": 27,
+          "column": 7,
+          "raw": 532
+        }
+      }
+    }
+  ]
+}

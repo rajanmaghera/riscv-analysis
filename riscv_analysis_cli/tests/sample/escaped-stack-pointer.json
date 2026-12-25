@@ -180,6 +180,24 @@
     },
     {
       "file": "sample/escaped-stack-pointer.s",
+      "title": "Stack pointer cannot be tracked from here",
+      "description": "This instruction sets sp to a value that the analysis cannot work out. Until sp is restored, checks of the stack and of saved registers may be wrong or missing.",
+      "level": "Info",
+      "range": {
+        "start": {
+          "line": 66,
+          "column": 4,
+          "raw": 1268
+        },
+        "end": {
+          "line": 66,
+          "column": 21,
+          "raw": 1285
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
       "title": "Stack pointer may be incorrect",
       "description": "",
       "level": "Warning",
