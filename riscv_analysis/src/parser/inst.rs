@@ -694,7 +694,7 @@ impl From<&RVInst> for RVInstType {
             RVInst::Csrrci => RVInstType::CsrI(CsrIType::Csrrci),
             RVInst::Nop => RVInstType::Pseudo(PseudoType::Nop),
             RVInst::Float => RVInstType::Float,
-            RVInst::Auipc => RVInstType::IArith(IArithType::Auipc),
+            RVInst::Auipc => RVInstType::UpperArith(IArithType::Auipc),
             RVInst::Beqz => RVInstType::Pseudo(PseudoType::Beqz),
             RVInst::Bnez => RVInstType::Pseudo(PseudoType::Bnez),
             RVInst::J => RVInstType::Pseudo(PseudoType::J),
