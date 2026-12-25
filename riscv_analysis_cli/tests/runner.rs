@@ -430,6 +430,27 @@ fn unknown_store_clobbers_stack() {
 }
 
 #[test]
+fn escaped_stack_pointer() {
+    let asm = PathBuf::from("./sample/escaped-stack-pointer.s");
+    let out = PathBuf::from("./sample/escaped-stack-pointer.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn stored_symbol_value_is_not_an_escape() {
+    let asm = PathBuf::from("./sample/stored-symbol-value.s");
+    let out = PathBuf::from("./sample/stored-symbol-value.json");
+    run_test(asm, out);
+}
+
+#[test]
+fn copied_stack_buffer_is_not_an_escape() {
+    let asm = PathBuf::from("./sample/copied-stack-buffer.s");
+    let out = PathBuf::from("./sample/copied-stack-buffer.json");
+    run_test(asm, out);
+}
+
+#[test]
 fn ablate_unknown_store_clobbers_stack() {
     // With the assumption off, the saved s0 survives the unknown store.
     let asm = PathBuf::from("./sample/unknown-store-clobbers-stack.s");

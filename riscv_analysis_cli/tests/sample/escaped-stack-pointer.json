@@ -1,0 +1,252 @@
+{
+  "diagnostics": [
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Store may write into the caller's stack frame",
+      "description": "This store's address may be derived from sp, but its offset from sp's value at the start of the function is not known, so it may write into the caller's stack frame.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 21,
+          "column": 4,
+          "raw": 446
+        },
+        "end": {
+          "line": 21,
+          "column": 24,
+          "raw": 466
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 23,
+          "column": 12,
+          "raw": 497
+        },
+        "end": {
+          "line": 23,
+          "column": 14,
+          "raw": 499
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Callee saved register may not be restored",
+      "description": "Registers s0 is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 26,
+          "column": 4,
+          "raw": 554
+        },
+        "end": {
+          "line": 26,
+          "column": 7,
+          "raw": 557
+        }
+      },
+      "related": [
+        {
+          "file": "sample/escaped-stack-pointer.s",
+          "description": "s0 may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 24,
+              "column": 4,
+              "raw": 508
+            },
+            "end": {
+              "line": 24,
+              "column": 22,
+              "raw": 526
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Store may write into the caller's stack frame",
+      "description": "This store's address may be derived from sp, but its offset from sp's value at the start of the function is not known, so it may write into the caller's stack frame.",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 35,
+          "column": 4,
+          "raw": 720
+        },
+        "end": {
+          "line": 35,
+          "column": 24,
+          "raw": 740
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 37,
+          "column": 12,
+          "raw": 771
+        },
+        "end": {
+          "line": 37,
+          "column": 14,
+          "raw": 773
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Callee saved register may not be restored",
+      "description": "Registers ra, s0 is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 41,
+          "column": 4,
+          "raw": 850
+        },
+        "end": {
+          "line": 41,
+          "column": 7,
+          "raw": 853
+        }
+      },
+      "related": [
+        {
+          "file": "sample/escaped-stack-pointer.s",
+          "description": "ra may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 39,
+              "column": 4,
+              "raw": 805
+            },
+            "end": {
+              "line": 39,
+              "column": 21,
+              "raw": 822
+            }
+          }
+        },
+        {
+          "file": "sample/escaped-stack-pointer.s",
+          "description": "s0 may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 38,
+              "column": 4,
+              "raw": 782
+            },
+            "end": {
+              "line": 38,
+              "column": 22,
+              "raw": 800
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Unused value",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 56,
+          "column": 12,
+          "raw": 1098
+        },
+        "end": {
+          "line": 56,
+          "column": 14,
+          "raw": 1100
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Stack pointer may be incorrect",
+      "description": "",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 67,
+          "column": 4,
+          "raw": 1290
+        },
+        "end": {
+          "line": 67,
+          "column": 21,
+          "raw": 1307
+        }
+      }
+    },
+    {
+      "file": "sample/escaped-stack-pointer.s",
+      "title": "Callee saved register may not be restored",
+      "description": "Registers ra, sp is/are potentially not restored",
+      "level": "Warning",
+      "range": {
+        "start": {
+          "line": 70,
+          "column": 4,
+          "raw": 1358
+        },
+        "end": {
+          "line": 70,
+          "column": 7,
+          "raw": 1361
+        }
+      },
+      "related": [
+        {
+          "file": "sample/escaped-stack-pointer.s",
+          "description": "ra may not get its original value back here",
+          "range": {
+            "start": {
+              "line": 68,
+              "column": 4,
+              "raw": 1312
+            },
+            "end": {
+              "line": 68,
+              "column": 22,
+              "raw": 1330
+            }
+          }
+        },
+        {
+          "file": "sample/escaped-stack-pointer.s",
+          "description": "sp is moved here and not moved back before the return",
+          "range": {
+            "start": {
+              "line": 62,
+              "column": 4,
+              "raw": 1177
+            },
+            "end": {
+              "line": 62,
+              "column": 23,
+              "raw": 1196
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

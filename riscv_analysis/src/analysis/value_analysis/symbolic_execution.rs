@@ -69,6 +69,14 @@ fn operate_arithmetic_on_value_types(op: &MathOp, a: Value, b: Value) -> Value {
     }
 }
 
+fn may_leave_the_tracked_stack(address: Value, imm: Option<i32>) -> bool {
+    match address {
+        Value::Undefined => false,
+        Value::InitialStackPointer(_) => imm.is_none(),
+        Value::Unknown | Value::UnknownConst | Value::Initial(_) | Value::Const(_) => true,
+    }
+}
+
 /// Symbolic execution function.
 ///
 /// This execution function is independent of calling conventions; it only does what the
@@ -111,6 +119,12 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
         RVInstructionNode::Store(store) => {
             let address = map.get(&Location::Register(*store.rs1.get()));
             let value = map.get(&Location::Register(*store.rs2.get()));
+            if *store.inst.get() == StoreType::Sw
+                && may_leave_the_tracked_stack(address, store.imm.value())
+                && matches!(value, Value::Unknown | Value::InitialStackPointer(_))
+            {
+                map.mark_stack_pointer_escaped();
+            }
             match (address, store.imm.value()) {
                 (Value::Unknown, _) | (_, None) => {
                     if assumed(Assumption::UnknownStoreClobbersStack) {
@@ -147,12 +161,14 @@ pub fn symbolically_execute(map: &mut LocValueMap, instruction: &RVInstructionNo
         RVInstructionNode::Load(load) => {
             let address = map.get(&Location::Register(*load.rs1.get()));
             let value = match (address, load.imm.value()) {
-                (Value::Unknown, _) | (_, None) => Value::Unknown,
+                (Value::Unknown, _) | (Value::InitialStackPointer(_), None) => {
+                    map.any_memory_value()
+                }
                 (Value::InitialStackPointer(x), Some(imm)) => {
                     map.get(&Location::StackPointerOffset32(x + imm))
                 }
                 (Value::Initial(_) | Value::Const(_) | Value::UnknownConst, _) => {
-                    Value::UnknownConst
+                    map.untracked_memory_value()
                 }
                 (Value::Undefined, _) => Value::Undefined,
             };
@@ -222,6 +238,15 @@ mod tests {
     use super::*;
     use crate::parser::{RVRegister, RVStringParser};
 
+    fn execute_from(mut map: LocValueMap, text: &str) -> LocValueMap {
+        let parser_output = RVStringParser::parse_from_text(text);
+        assert!(parser_output.errors.is_empty());
+        for node in &parser_output.nodes {
+            symbolically_execute(&mut map, node);
+        }
+        map
+    }
+
     fn execute(text: &str) -> LocValueMap {
         execute_from(LocValueMap::new(), text)
     }
@@ -239,13 +264,84 @@ mod tests {
         execute_from(map, text)
     }
 
-    fn execute_from(mut map: LocValueMap, text: &str) -> LocValueMap {
-        let parser_output = RVStringParser::parse_from_text(text);
-        assert!(parser_output.errors.is_empty());
-        for node in &parser_output.nodes {
-            symbolically_execute(&mut map, node);
+    fn execute_with_stack_pointer(text: &str) -> LocValueMap {
+        let mut map = LocValueMap::new();
+        map.insert(
+            &Location::Register(RVRegister::stack_pointer()),
+            Value::InitialStackPointer(0),
+        );
+        execute_from(map, text)
+    }
+
+    #[test]
+    fn store_through_an_escaped_stack_pointer_clobbers_the_stack() {
+        let map = execute_with_stack_pointer(
+            "li t0, 0x1000\nli t1, 7\nli t2, 9\nsw t1, 0(sp)\nsw sp, 0(t0)\n\
+             lw t3, 0(t0)\nsw t2, 0(t3)\n",
+        );
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X28)),
+            Value::Unknown
+        );
+        assert_eq!(
+            map.get(&Location::StackPointerOffset32(0)),
+            Value::UnknownConst
+        );
+    }
+
+    #[test]
+    fn only_a_whole_word_lets_the_stack_pointer_escape() {
+        for (store, loaded) in [
+            ("sb", Value::UnknownConst),
+            ("sh", Value::UnknownConst),
+            ("sw", Value::Unknown),
+        ] {
+            let map = execute_with_stack_pointer(&format!(
+                "li t0, 0x1000\n{store} sp, 0(t0)\nlw t3, 0(t0)\n"
+            ));
+            assert_eq!(
+                map.get(&Location::Register(RVRegister::X28)),
+                loaded,
+                "{store}"
+            );
         }
-        map
+    }
+
+    #[test]
+    fn load_through_a_symbol_offset_is_not_a_stack_address() {
+        let map = execute_with_stack_pointer("lui t0, %hi(count)\nlw t3, %lo(count)(t0)\n");
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X28)),
+            Value::UnknownConst
+        );
+    }
+
+    #[test]
+    fn load_from_an_unknown_stack_slot_is_a_stack_address_only_if_a_slot_holds_one() {
+        let load = "andi t0, sp, -16\nlw t3, 0(t0)\n";
+        let without = execute_with_stack_pointer(&format!("sw zero, 0(sp)\n{load}"));
+        assert_eq!(
+            without.get(&Location::Register(RVRegister::X28)),
+            Value::UnknownConst
+        );
+        let with = execute_with_stack_pointer(&format!("sw zero, 0(sp)\nsw sp, 4(sp)\n{load}"));
+        assert_eq!(
+            with.get(&Location::Register(RVRegister::X28)),
+            Value::Unknown
+        );
+    }
+
+    #[test]
+    fn stack_pointer_kept_on_the_stack_does_not_escape() {
+        let map = execute_with_stack_pointer(
+            "li t0, 0x1000\nli t1, 7\nsw t1, 0(sp)\nsw sp, 4(sp)\n\
+             lw t3, 0(t0)\nsw t0, 0(t3)\n",
+        );
+        assert_eq!(
+            map.get(&Location::Register(RVRegister::X28)),
+            Value::UnknownConst
+        );
+        assert_eq!(map.get(&Location::StackPointerOffset32(0)), Value::Const(7));
     }
 
     #[test]
