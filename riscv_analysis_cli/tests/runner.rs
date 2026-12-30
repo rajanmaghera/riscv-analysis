@@ -99,6 +99,78 @@ fn missing_file_is_an_error_not_a_panic() {
     }
 }
 
+fn normalized_diagnostics(case: &TestCase) -> Vec<serde_json::Value> {
+    let mut values: Vec<serde_json::Value> = case
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let mut value = serde_json::to_value(diagnostic).unwrap();
+            value["file"] = serde_json::Value::Null;
+            for pos in ["start", "end"] {
+                value["range"][pos]["raw"] = 0.into();
+            }
+            if let Some(related) = value.get_mut("related").and_then(|r| r.as_array_mut()) {
+                for item in related {
+                    item["file"] = serde_json::Value::Null;
+                    for pos in ["start", "end"] {
+                        item["range"][pos]["raw"] = 0.into();
+                    }
+                }
+            }
+            value
+        })
+        .collect();
+    // Diagnostic order is not stable between runs, so compare as a sorted set.
+    values.sort_by_key(|value| value.to_string());
+    values
+}
+
+#[test]
+fn crlf_samples_have_the_same_diagnostics_as_lf() {
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join("crlf-samples");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let mut asm_files: Vec<PathBuf> = fs::read_dir(in_tests_dir("sample"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "s"))
+        .collect();
+    asm_files.sort();
+    assert!(!asm_files.is_empty());
+
+    for asm in asm_files {
+        let name = asm.file_name().unwrap().to_string_lossy().to_string();
+        let source = String::from_utf8(fs::read(&asm).unwrap()).unwrap();
+        let lf = source.replace("\r\n", "\n");
+        let crlf_path = tmp.join(&name);
+        fs::write(&crlf_path, lf.replace('\n', "\r\n")).unwrap();
+
+        let lf_out = rva_bin()
+            .arg("lint")
+            .arg("--json")
+            .arg(&asm)
+            .output()
+            .unwrap();
+        let crlf_out = rva_bin()
+            .arg("lint")
+            .arg("--json")
+            .arg(&crlf_path)
+            .output()
+            .unwrap();
+        assert_eq!(crlf_out.status.code(), lf_out.status.code(), "{name}");
+
+        let lf_case: TestCase = serde_json::from_slice(&lf_out.stdout).unwrap();
+        let crlf_case: TestCase = serde_json::from_slice(&crlf_out.stdout).unwrap();
+        assert_eq!(
+            normalized_diagnostics(&crlf_case),
+            normalized_diagnostics(&lf_case),
+            "CRLF diagnostics differ for {name}"
+        );
+    }
+
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
 #[test]
 fn sample() {
     let asm = PathBuf::from("./sample/unused-value.s");

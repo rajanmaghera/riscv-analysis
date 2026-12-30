@@ -152,10 +152,12 @@ impl RVLexer {
     /// Check if the given character is whitespace, excluding newlines.
     ///
     /// This function will return true if the current character is a space,
-    /// tab, or comma. Newlines are not considered whitespace as it is a
-    /// token in the lexer.
+    /// tab, comma, or carriage return. A carriage return is accepted so that
+    /// files with CRLF line endings lex the same as files with LF line
+    /// endings. Newlines are not considered whitespace as they are tokens in
+    /// the lexer.
     fn is_ws(ch: char) -> bool {
-        ch == ' ' || ch == '\t' || ch == ','
+        ch == ' ' || ch == '\t' || ch == ',' || ch == '\r'
     }
 
     /// Check if the given character is a character usable in a symbol.
@@ -817,6 +819,34 @@ mod tests {
                 TokenType::Newline,
             ]
         );
+    }
+
+    #[test]
+    fn lex_crlf_line_endings() {
+        let lf = ".text\nmain:\n    li a7, 10\n    ecall\n";
+        let crlf = lf.replace('\n', "\r\n");
+
+        let lf_tokens: Vec<_> = RVLexer::new(lf, uuid::Uuid::nil())
+            .map(|t| t.expect("LF tokens should be valid"))
+            .collect();
+        let crlf_tokens: Vec<_> = RVLexer::new(crlf, uuid::Uuid::nil())
+            .map(|t| t.expect("CRLF tokens should be valid"))
+            .collect();
+
+        assert_eq!(crlf_tokens.len(), lf_tokens.len());
+        for (lf_token, crlf_token) in lf_tokens.iter().zip(&crlf_tokens) {
+            assert_eq!(crlf_token.token_type(), lf_token.token_type());
+            assert_eq!(
+                crlf_token.range().start().zero_idx_line(),
+                lf_token.range().start().zero_idx_line()
+            );
+            if lf_token.token_type() != &TokenType::Newline {
+                assert_eq!(
+                    crlf_token.range().start().zero_idx_column(),
+                    lf_token.range().start().zero_idx_column()
+                );
+            }
+        }
     }
 
     #[test]
